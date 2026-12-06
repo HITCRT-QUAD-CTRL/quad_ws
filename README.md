@@ -3,7 +3,6 @@
 四足机器人（black_dog）的 ROS 2 工作区：手柄 / 状态机 / 位置控制 / 强化学习策略推理 / MuJoCo 仿真。
 
 > 架构细节、话题契约、已完成与未完成项见 **[ARCHITECTURE.md](ARCHITECTURE.md)**。
-> 推理格式说明（Torch vs ONNX）见 **[docs/inference_torch_vs_onnx.md](docs/inference_torch_vs_onnx.md)**。
 
 ---
 
