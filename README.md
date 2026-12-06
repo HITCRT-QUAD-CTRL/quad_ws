@@ -64,12 +64,14 @@ source ~/ctrl_sim/mujoco_simulate_node/install/setup.bash
 启动：
 
 ```bash
-# 不使用手柄（机器人保持 STOP 状态，安全）
+# 默认：手柄控制（需要 pygame）
 ros2 launch robot_bringup sim.launch.py
 
-# 使用手柄
-ros2 launch robot_bringup sim.launch.py enable_joystick:=true
+# 没有手柄 / 没装 pygame
+ros2 launch robot_bringup sim.launch.py enable_joystick:=false
 ```
+
+> 未安装 pygame 时，手柄节点会**自动跳过**并在日志里提示一行，其它节点正常运行。
 
 ### 手柄按键序列（进入 RL 步态）
 
@@ -88,11 +90,10 @@ STOP
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `start_keyframe` | `home` | MuJoCo 起始位形，RL 测试必须用 `home` |
-| `start_paused` | `false` | 启动时暂停 |
-| `start_sim` | `true` | 设 `false` 可只起控制栈 |
-| `enable_joystick` | `false` | 是否启动手柄节点 |
-| `policy_path` | 空 | 空 = 包内 `models/policy.onnx` |
+| `start_keyframe` | `home` | MuJoCo 起始位形，RL 测试必须用 `home`；测起立可设 `lying` |
+| `start_sim` | `true` | 设 `false` 只起控制栈（仿真分机运行时用） |
+| `enable_joystick` | `true` | 没装 pygame 或无人值守时设 `false` |
+| `policy_path` | 空 | 空 = 包内 `models/policy.onnx`；可临时指定其它模型 |
 
 ---
 

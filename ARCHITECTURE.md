@@ -272,8 +272,10 @@ source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
 source ~/ctrl_sim/mujoco_simulate_node/install/setup.bash
 
-ros2 launch robot_bringup sim.launch.py enable_joystick:=true
+ros2 launch robot_bringup sim.launch.py
 ```
+
+不用手柄时加 `enable_joystick:=false`；只起控制栈（MuJoCo 另起）时加 `start_sim:=false`。
 
 ### 9.3 手柄按键序列
 

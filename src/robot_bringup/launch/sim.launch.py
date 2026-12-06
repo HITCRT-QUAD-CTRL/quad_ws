@@ -1,3 +1,4 @@
+import importlib.util
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -5,7 +6,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -24,12 +25,20 @@ def generate_launch_description():
             os.path.join(simulate_share, "launch", "simulate.launch.py")),
         launch_arguments={
             "start_keyframe": LaunchConfiguration("start_keyframe"),
-            "start_paused": LaunchConfiguration("start_paused"),
         }.items(),
         condition=IfCondition(LaunchConfiguration("start_sim")),
     )
 
-    joystick_condition = IfCondition(LaunchConfiguration("enable_joystick"))
+    has_pygame = importlib.util.find_spec("pygame") is not None
+    if not has_pygame:
+        print("[robot_bringup] pygame 未安装，手柄节点将被跳过"
+              "（sudo apt install python3-pygame）")
+
+    joystick_condition = IfCondition(PythonExpression([
+        f"'{has_pygame}' == 'True' and '",
+        LaunchConfiguration("enable_joystick"),
+        "' == 'true'",
+    ]))
 
     posture_node = Node(
         package="posture_controller",
@@ -101,12 +110,10 @@ def generate_launch_description():
             "start_keyframe", default_value="home",
             description="MuJoCo 起始关键帧，RL 测试用 home（站姿）"),
         DeclareLaunchArgument(
-            "start_paused", default_value="false"),
-        DeclareLaunchArgument(
             "start_sim", default_value="true",
-            description="是否启动 MuJoCo（实机调试时可设 false）"),
+            description="是否启动 MuJoCo（仿真分机运行时设 false）"),
         DeclareLaunchArgument(
-            "enable_joystick", default_value="false",
+            "enable_joystick", default_value="true",
             description="是否启动手柄节点（需要 pygame）"),
         DeclareLaunchArgument(
             "policy_path", default_value="",

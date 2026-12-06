@@ -1,9 +1,15 @@
+import os
+
 import rclpy
 from rclpy.node import Node
 from robot_interfaces.msg import Joystick
-import pygame
-import pygame.joystick as pyjs
-import os
+
+try:
+    import pygame
+    import pygame.joystick as pyjs
+except ImportError:
+    print("pygame 未安装：sudo apt install python3-pygame（仅手柄节点需要）")
+    raise SystemExit(1)
 
 class JoystickPublisher(Node):
 
