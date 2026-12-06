@@ -26,8 +26,6 @@ quad_ws/
 ├── CONTRIBUTING.md           # 协作约定
 ├── ARCHITECTURE.md           # 本文件
 ├── scripts/build.sh          # 统一编译入口（处理 conda 环境）
-├── docs/
-│   └── inference_torch_vs_onnx.md
 └── src/
     ├── robot_interfaces/          ✅ 消息契约（7 个 msg）
     ├── robot_common/              ✅ 共享头文件（FSM/插值/滤波/互斥）
