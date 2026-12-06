@@ -1,0 +1,40 @@
+/quad/rl_control_node:
+  ros__parameters:
+    # 观测组装（与 HIMLoco black_dog 训练配置一致）
+    control_rate_hz: 50.0
+    obs_history_length: 6
+    clip_observations: 100.0
+    clip_actions: 100.0
+    obs_scale_lin_vel: 2.0
+    obs_scale_ang_vel: 0.25
+    obs_scale_dof_pos: 1.0
+    obs_scale_dof_vel: 0.05
+
+    # 动作解算
+    action_scale: 0.25
+    hip_reduction: 1.0
+
+    # 板卡单位 PD（sim_bridge 会 ×2000 / ÷3 换算成 40 / 1.0）
+    kp_hip: 0.02
+    kp_thigh: 0.02
+    kp_calf: 0.02
+    kd_hip: 3.0
+    kd_thigh: 3.0
+    kd_calf: 3.0
+
+    default_angles_trot: [0.0, -0.845, 1.497,
+                          0.0, -0.845, 1.497,
+                          0.0, -0.910, 1.469,
+                          0.0, -0.910, 1.469]
+    default_angles_creep: [0.3, -0.4, 0.6,
+                           0.3, -0.4, 0.6,
+                           0.3, -0.4, 0.6,
+                           0.3, -0.4, 0.6]
+    default_angles_upstair: [0.1, -0.8, 1.4,
+                             0.1, -0.8, 1.4,
+                             0.1, -0.8, 1.4,
+                             0.1, -0.8, 1.4]
+    default_angles_kneel_crawl: [0.0, -1.1, 0.8,
+                                 0.0, -1.1, 0.8,
+                                 0.0, -1.1, 0.8,
+                                 0.0, -1.1, 0.8]

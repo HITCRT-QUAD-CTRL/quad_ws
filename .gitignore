@@ -1,0 +1,15 @@
+# colcon
+build/
+install/
+log/
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+
+# editor
+.vscode/
+
+# 录制的会话数据（体积大）
+src/pythontool/record_parku/sessions/

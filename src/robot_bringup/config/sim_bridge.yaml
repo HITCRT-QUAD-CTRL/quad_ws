@@ -1,0 +1,9 @@
+/quad/joint_control_node:
+  ros__parameters:
+    # 板卡单位 → Nm/rad、Nm*s/rad 的换算
+    kp_scale: 2000.0
+    kd_scale: 0.3333333333
+    # 与 HIMLoco sim2sim 一致
+    torque_limit: 33.5
+    damping_kd: 3.0
+    control_rate_hz: 500.0
