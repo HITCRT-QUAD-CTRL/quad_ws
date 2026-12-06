@@ -32,7 +32,7 @@ def generate_launch_description():
     has_pygame = importlib.util.find_spec("pygame") is not None
     if not has_pygame:
         print("[robot_bringup] pygame 未安装，手柄节点将被跳过"
-              "（sudo apt install python3-pygame）")
+              "(sudo apt install python3-pygame)")
 
     joystick_condition = IfCondition(PythonExpression([
         f"'{has_pygame}' == 'True' and '",
@@ -65,6 +65,7 @@ def generate_launch_description():
         namespace="quad",
         output="screen",
         parameters=[sim_bridge_cfg],
+        condition=IfCondition(LaunchConfiguration("enable_sim_bridge")),
     )
 
     inference_node = Node(
@@ -108,13 +109,16 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             "start_keyframe", default_value="home",
-            description="MuJoCo 起始关键帧，RL 测试用 home（站姿）"),
+            description="MuJoCo 起始关键帧,RL 测试用 home(站姿)"),
         DeclareLaunchArgument(
             "start_sim", default_value="true",
-            description="是否启动 MuJoCo（仿真分机运行时设 false）"),
+            description="是否启动 MuJoCo(仿真分机运行时设 false)"),
         DeclareLaunchArgument(
             "enable_joystick", default_value="true",
-            description="是否启动手柄节点（需要 pygame）"),
+            description="是否启动手柄节点(需要 pygame)"),
+        DeclareLaunchArgument(
+            "enable_sim_bridge", default_value="true",
+            description="是否启动仿真 PD 桥；实机联调时设 false"),
         DeclareLaunchArgument(
             "policy_path", default_value="",
             description="空 = inference_pc 包内 models/policy.onnx"),

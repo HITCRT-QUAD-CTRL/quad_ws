@@ -73,6 +73,13 @@ ros2 launch robot_bringup sim.launch.py enable_joystick:=false
 
 > 未安装 pygame 时，手柄节点会**自动跳过**并在日志里提示一行，其它节点正常运行。
 
+> ⚠️ **实机与仿真禁止共用同一个 `ROS_DOMAIN_ID`**。仿真统一使用：
+> ```bash
+> export ROS_DOMAIN_ID=42
+> ```
+> 实机使用默认 `0`。否则两边会看到同一批话题：手柄指令会同时驱动真机，
+> 编码器数据也会混在一起。
+
 ### 手柄按键序列（进入 RL 步态）
 
 ```
@@ -93,6 +100,7 @@ STOP
 | `start_keyframe` | `home` | MuJoCo 起始位形，RL 测试必须用 `home`；测起立可设 `lying` |
 | `start_sim` | `true` | 设 `false` 只起控制栈（仿真分机运行时用） |
 | `enable_joystick` | `true` | 没装 pygame 或无人值守时设 `false` |
+| `enable_sim_bridge` | `true` | 只起控制栈时设 `false`，避免仿真桥介入 |
 | `policy_path` | 空 | 空 = 包内 `models/policy.onnx`；可临时指定其它模型 |
 
 ---

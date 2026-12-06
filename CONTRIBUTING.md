@@ -61,6 +61,8 @@ __pycache__/
 ## 实机相关
 
 - 仿真验证通过后再上实机
+- 实机与仿真必须使用不同的 `ROS_DOMAIN_ID`（仿真 42 / 实机 0）
+- 实机联调时不要启动 `sim_bridge`（`enable_sim_bridge:=false`）
 - 上实机前确认 `sim_bridge` 未被启动（它会和电机板内部 PD 冲突）
 - 急停：手柄 `LB + B`（DAMPING）
 
