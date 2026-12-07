@@ -20,7 +20,7 @@
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
-| 实机驱动（`unitree_motor` / `hipnuc_imu`） | ⬜ |
+| `hardware_bridge`（实机电机 / IMU） | ⬜ |
 | 板端 RKNN 推理 | ⬜ |
 | 任务管理 / 导航 / 感知 / 机械臂 | ⬜ |
 
@@ -119,7 +119,7 @@ ros2 run joystick_command joystick_handler_node
 
 ## 已知问题
 
-1. `unitree_motor`、`hipnuc_imu` 只有 README，实机无法运行
+1. `hardware_bridge` 尚未实现（电机 / IMU），实机无法运行
 2. RKNN 板端推理节点未创建
 3. `task_manager` / 导航 / 感知 / 机械臂均未迁入
 4. pygame 未安装时手柄节点不可用

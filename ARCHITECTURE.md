@@ -34,7 +34,8 @@ quad_ws/
     │   ├── rl_controller/         ✅ 观测组装 + 动作解算
     │   └── inference_pc/          ✅ PC 端 ONNX 推理
     ├── robot_bridges/
-    │   └── sim_bridge/            ✅ 仿真专用：位置指令 → 力矩
+    │   ├── sim_bridge/            ✅ 仿真桥：位置指令 → 力矩
+    │   └── hardware_bridge/       ⬜ 实机桥：电机 / IMU（待完成）
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
     │   └── state_machine/         ✅ 底层运动状态机
@@ -46,8 +47,6 @@ quad_ws/
 
 ```
     ├── controllers/inference_rknn/     ⬜ 板端 RKNN 推理
-    ├── robot_bridges/unitree_motor/    ⬜ 实机电机驱动（仅 README 占位）
-    ├── robot_bridges/hipnuc_imu/       ⬜ IMU 驱动（仅 README 占位）
     ├── navigation/lidar_nav_cpp/       ⬜ 雷达导航
     ├── perception/aruco/               ⬜ 二维码识别
     └── manipulator/*                   ⬜ 机械臂
@@ -62,11 +61,11 @@ quad_ws/
 | 契约 | `robot_interfaces` | 定义消息 |
 | 公共 | `robot_common` | 共享枚举与工具头文件 |
 | 控制 | `posture_controller`、`rl_controller`、`inference_pc` | 状态/策略 → 关节指令 |
-| 驱动 | `sim_bridge`（仿真） / `unitree_motor`（实机，未做） | 关节指令 → 力矩 / 电机 |
+| 驱动 | `sim_bridge`（仿真） / `hardware_bridge`（实机，未做） | 关节指令 → 力矩 / 电机 |
 | 决策 | `joystick_command`、`state_machine` | 输入 → 事件 → 状态 |
 | 装配 | `robot_bringup` | 参数与启动组合 |
 
-> `robot_bridges/` 是"关节指令 ↔ 力矩/电机"的桥接层：仿真用 `sim_bridge`，实机用 `unitree_motor`。
+> `robot_bridges/` 是"关节指令 ↔ 力矩/电机"的桥接层：仿真用 `sim_bridge`，实机用 `hardware_bridge`。
 
 **核心解耦点**：`/quad/joint_cmd`（上）与 `/quad/encoder`（下）。
 上层控制不知道自己在跟实机还是仿真打交道，切换只发生在这两个话题之间。
@@ -97,7 +96,7 @@ state_machine
           /quad/joint_cmd (robot_interfaces/JointCmd)
               │
               ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (src/simulation)
-              └──► unitree_motor（未实现，实机用）
+              └──► hardware_bridge（未实现，实机用）
 ```
 
 ### 4.2 反馈链路
@@ -123,7 +122,7 @@ MuJoCo / 电机
 | `/quad/obs_data` | `std_msgs/msg/Float32MultiArray`（270） | `rl_controller` | `policy_runner_pc` |
 | `/quad/quad_output` | `std_msgs/msg/Float32MultiArray`（12） | `policy_runner_pc` | `rl_controller` |
 | `/quad/policy_select` | `std_msgs/msg/Int8` | `rl_controller` | `policy_runner_pc`（预留） |
-| `/quad/joint_cmd` | `robot_interfaces/msg/JointCmd` | posture / rl | `sim_bridge` / `unitree_motor` |
+| `/quad/joint_cmd` | `robot_interfaces/msg/JointCmd` | posture / rl | `sim_bridge` / `hardware_bridge` |
 | `/quad/joint_torques` | `robot_interfaces/msg/Torque` | `sim_bridge` | MuJoCo |
 | `/quad/encoder` | `robot_interfaces/msg/Encoder` | MuJoCo / 电机 | 各控制器 |
 | `/quad/test_estm_state` | `robot_interfaces/msg/State` | MuJoCo / IMU | `rl_controller` |
@@ -243,15 +242,14 @@ MuJoCo / 电机
 
 | 步 | 内容 | 说明 |
 |---|---|---|
-| 11 | 空目录占位 | `unitree_motor`、`hipnuc_imu`、`lidar_nav_cpp`、`aruco`、`manipulator/*` 只放 README |
+| 11 | 空目录占位 | `lidar_nav_cpp`、`aruco`、`manipulator/*` 只放 README |
 | 12 | `controllers/inference_rknn` | 板端 RKNN 推理（ONNX → RKNN） |
-| 13 | `robot_bridges/unitree_motor` 实现 | 实机电机驱动、零位标定、限幅、急停 |
-| 14 | `robot_bridges/hipnuc_imu` 实现 | IMU 串口驱动 |
-| 15 | 任务/导航/感知/机械臂 | 从旧工程迁入 |
+| 13 | `robot_bridges/hardware_bridge` 实现 | 实机电机驱动 + IMU 读取、零位标定、限幅、急停 |
+| 14 | 任务/导航/感知/机械臂 | 从旧工程迁入 |
 
 **已知问题**
 
-1. `unitree_motor`、`hipnuc_imu` 只有 README，实机无法运行
+1. `hardware_bridge` 尚未实现（电机 / IMU），实机无法运行
 2. RKNN 板端推理节点未创建
 3. pygame 未安装时手柄节点不可用
 4. 本机 conda 会污染编译环境，必须用 `scripts/build.sh`
@@ -311,7 +309,7 @@ ros2 interface show robot_interfaces/msg/JointCmd
 3. 判断改动属于哪一层：
    - 姿态/PD → `posture_controller` / `rl_controller`
    - 状态跳转 → `commands/state_machine`
-   - 关节换算 → `sim_bridge` / `unitree_motor`
+   - 关节换算 → `sim_bridge` / `hardware_bridge`
    - 策略/观测 → `rl_controller` + `inference_pc`
 4. **不要改话题名和节点名**，会破坏 launch、录制脚本和已有数据
 5. 改 `robot_interfaces` 前先看 `CONTRIBUTING.md`
