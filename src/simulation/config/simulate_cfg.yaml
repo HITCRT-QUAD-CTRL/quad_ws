@@ -1,0 +1,12 @@
+# 全局参数
+# scene_name: "scene"      # 障碍赛 (默认)
+/**:
+  ros__parameters:
+    model_name: "black_dog"
+    scene_name: "black_dog"
+    is_gpu_accelerated: false
+    is_use_cheat_mode: true
+    start_keyframe: "lying"
+    command_timeout: 0.2
+    start_paused: false
+      
