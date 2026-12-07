@@ -33,7 +33,7 @@ quad_ws/
     │   ├── posture_controller/    ✅ 位置 / 姿态控制
     │   ├── rl_controller/         ✅ 观测组装 + 动作解算
     │   └── inference_pc/          ✅ PC 端 ONNX 推理
-    ├── hardware/
+    ├── robot_bridges/
     │   └── sim_bridge/            ✅ 仿真专用：位置指令 → 力矩
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
@@ -46,8 +46,8 @@ quad_ws/
 
 ```
     ├── controllers/inference_rknn/     ⬜ 板端 RKNN 推理
-    ├── hardware/unitree_motor/         ⬜ 实机电机驱动（仅 README 占位）
-    ├── hardware/hipnuc_imu/            ⬜ IMU 驱动（仅 README 占位）
+    ├── robot_bridges/unitree_motor/    ⬜ 实机电机驱动（仅 README 占位）
+    ├── robot_bridges/hipnuc_imu/       ⬜ IMU 驱动（仅 README 占位）
     ├── navigation/lidar_nav_cpp/       ⬜ 雷达导航
     ├── perception/aruco/               ⬜ 二维码识别
     └── manipulator/*                   ⬜ 机械臂
@@ -65,6 +65,8 @@ quad_ws/
 | 驱动 | `sim_bridge`（仿真） / `unitree_motor`（实机，未做） | 关节指令 → 力矩 / 电机 |
 | 决策 | `joystick_command`、`state_machine` | 输入 → 事件 → 状态 |
 | 装配 | `robot_bringup` | 参数与启动组合 |
+
+> `robot_bridges/` 是"关节指令 ↔ 力矩/电机"的桥接层：仿真用 `sim_bridge`，实机用 `unitree_motor`。
 
 **核心解耦点**：`/quad/joint_cmd`（上）与 `/quad/encoder`（下）。
 上层控制不知道自己在跟实机还是仿真打交道，切换只发生在这两个话题之间。
@@ -166,7 +168,7 @@ MuJoCo / 电机
 - 输入 270 / 输出 12，由 `/quad/obs_data` 驱动
 - 模型：`models/policy.onnx`（随包安装到 share）
 
-### 6.6 `hardware/sim_bridge`
+### 6.6 `robot_bridges/sim_bridge`
 
 - 节点 / 可执行：`joint_control_node`
 - 参数：`kp_scale=2000`、`kd_scale=1/3`、`torque_limit=33.5`、`damping_kd=3.0`、`control_rate_hz=500`
@@ -243,8 +245,8 @@ MuJoCo / 电机
 |---|---|---|
 | 11 | 空目录占位 | `unitree_motor`、`hipnuc_imu`、`lidar_nav_cpp`、`aruco`、`manipulator/*` 只放 README |
 | 12 | `controllers/inference_rknn` | 板端 RKNN 推理（ONNX → RKNN） |
-| 13 | `hardware/unitree_motor` 实现 | 实机电机驱动、零位标定、限幅、急停 |
-| 14 | `hardware/hipnuc_imu` 实现 | IMU 串口驱动 |
+| 13 | `robot_bridges/unitree_motor` 实现 | 实机电机驱动、零位标定、限幅、急停 |
+| 14 | `robot_bridges/hipnuc_imu` 实现 | IMU 串口驱动 |
 | 15 | 任务/导航/感知/机械臂 | 从旧工程迁入 |
 
 **已知问题**

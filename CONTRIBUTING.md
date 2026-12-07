@@ -53,7 +53,7 @@ __pycache__/
 
 ## 新增包
 
-1. 放到对应分层目录（`controllers/`、`hardware/`、`commands/`、`navigation/`、`perception/`）
+1. 放到对应分层目录（`controllers/`、`robot_bridges/`、`commands/`、`navigation/`、`perception/`）
 2. 包名、`project()`、`package.xml <name>` 三者必须一致
 3. 消息依赖用 `robot_interfaces`，共享头用 `robot_common`
 4. 在 `robot_bringup` 的 launch 或 config 中登记
