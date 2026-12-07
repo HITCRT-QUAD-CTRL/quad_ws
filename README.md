@@ -16,6 +16,7 @@
 | `rl_controller`（HIMLoco 对齐） | ✅ |
 | `inference_pc`（ONNX 推理） | ✅ |
 | `sim_bridge`（仿真 PD 桥） | ✅ |
+| `simulation`（MuJoCo + black_dog 模型） | ✅ |
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
@@ -30,7 +31,7 @@
 | 依赖 | 说明 |
 |---|---|
 | ROS 2 Humble | |
-| MuJoCo 仿真 | 独立工作区 `~/ctrl_sim/mujoco_simulate_node` |
+| MuJoCo 仿真 | 已内置 `src/simulation`（含 MuJoCo 3.1.1 动态库与 black_dog 模型） |
 | `onnxruntime` | `pip3 install --user onnxruntime` |
 | `pygame`（可选） | `sudo apt install python3-pygame`，用手柄时需要 |
 
@@ -52,12 +53,11 @@ source install/setup.bash
 
 ## 运行仿真
 
-先编译并 source 两个工作区（**顺序不能反**）：
+编译后只需要 source 本工作区：
 
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
-source ~/ctrl_sim/mujoco_simulate_node/install/setup.bash
 ```
 
 启动：
@@ -124,7 +124,6 @@ ros2 run joystick_command joystick_handler_node
 3. `task_manager` / 导航 / 感知 / 机械臂均未迁入
 4. pygame 未安装时手柄节点不可用
 5. 目前只对 TROT 策略做了参数对齐，CREEP / UPSTAIR 未验证
-6. `ctrl_sim` 是独立工作区，每次需先 source `quad_ws`
 
 ---
 

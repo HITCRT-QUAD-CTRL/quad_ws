@@ -1,6 +1,6 @@
 # quad_ws 架构与进度说明
 
-> 最后更新：2026-12-06
+> 最后更新：2026-12-07
 > 适用对象：接手本工作区的队友 / 后续维护者
 
 ---
@@ -38,6 +38,7 @@ quad_ws/
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
     │   └── state_machine/         ✅ 底层运动状态机
+    ├── simulation/                ✅ MuJoCo 仿真（simulate 包 + black_dog 模型）
     └── robot_bringup/             ✅ 配置与启动
 ```
 
@@ -93,7 +94,7 @@ state_machine
               ▼
           /quad/joint_cmd (robot_interfaces/JointCmd)
               │
-              ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (ctrl_sim)
+              ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (src/simulation)
               └──► unitree_motor（未实现，实机用）
 ```
 
@@ -188,17 +189,20 @@ MuJoCo / 电机
 - `launch/sim.launch.py`：MuJoCo + 控制器 + 推理 + 状态机（手柄可选）
 - `config/{posture,rl,sim_bridge}.yaml`
 
-### 6.10 `ctrl_sim` 同步（独立工作区）
+### 6.10 `simulation`（MuJoCo 仿真，已并入本仓库）
 
-- 删除自带的 `quad` 消息包，改为依赖 `robot_interfaces`
-- 模型已换成 HIMLoco 的 `black_dog.xml`（14.228 kg）
-- 话题类型已验证为 `robot_interfaces/msg/*`
+- 原独立工作区 `ctrl_sim`，现已迁入 `src/simulation/`
+- `simulate` 包：MuJoCo 物理步进 + ROS 2 桥接
+- `models/black_dog`：HIMLoco 训练用模型（总质量 14.228 kg）
+- 依赖 `robot_interfaces`，话题类型为 `robot_interfaces/msg/*`
+- MuJoCo 3.1.1 动态库随包提供（`simulate/lib/libmujoco.so.3.1.1`）
+- 构建产物与其它包一起生成，只需在 `quad_ws` 根目录 `colcon build`
 
 ### 已验证的实测结果
 
 | 检查 | 结果 |
 |---|---|
-| 全量编译 | 9 个包通过 |
+| 全量编译 | 10 个包通过 |
 | `/quad/obs_data` | 50 Hz，270 维 |
 | `/quad/joint_cmd`（RL 接管） | 50 Hz |
 | `/quad/joint_torques` | 500 Hz |
@@ -249,8 +253,7 @@ MuJoCo / 电机
 2. RKNN 板端推理节点未创建
 3. pygame 未安装时手柄节点不可用
 4. 本机 conda 会污染编译环境，必须用 `scripts/build.sh`
-5. `ctrl_sim` 是独立工作区，需按顺序 source
-6. CREEP / UPSTAIR / KNEEL 策略未验证
+5. CREEP / UPSTAIR / KNEEL 策略未验证
 
 ---
 
@@ -268,7 +271,6 @@ source install/setup.bash
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
-source ~/ctrl_sim/mujoco_simulate_node/install/setup.bash
 
 ros2 launch robot_bringup sim.launch.py
 ```
@@ -323,3 +325,4 @@ ros2 interface show robot_interfaces/msg/JointCmd
 | 2026-12-05 | 新增 `robot_bringup`，MuJoCo 闭环跑通（站立 + 速度跟踪） |
 | 2026-12-05 | `ctrl_sim` 消息类型同步完成 |
 | 2026-12-06 | 移除 `rl_command_source`（改用手柄）；精简消息接口（12 → 7）；新增 README/CONTRIBUTING/build.sh |
+| 2026-12-07 | 仿真包并入本仓库 `src/simulation/`；文档改为单工作区编译与运行 |
