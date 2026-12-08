@@ -17,8 +17,10 @@
   <exec_depend>posture_controller</exec_depend>
   <exec_depend>rl_controller</exec_depend>
   <exec_depend>sim_bridge</exec_depend>
+  <exec_depend>joint_motors</exec_depend>
   <exec_depend>state_machine</exec_depend>
   <exec_depend>inference_pc</exec_depend>
+  <exec_depend>inference_rknn</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

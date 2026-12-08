@@ -1,6 +1,6 @@
 # quad_ws 架构与进度说明
 
-> 最后更新：2026-12-07
+> 最后更新：2026-12-09
 > 适用对象：接手本工作区的队友 / 后续维护者
 
 ---
@@ -32,10 +32,12 @@ quad_ws/
     ├── controllers/
     │   ├── posture_controller/    ✅ 位置 / 姿态控制
     │   ├── rl_controller/         ✅ 观测组装 + 动作解算
-    │   └── inference_pc/          ✅ PC 端 ONNX 推理
+    │   ├── inference_pc/          ✅ PC 端 ONNX 推理
+    │   └── inference_rknn/        🚧 板端 RKNN 推理（RL_TROT）
     ├── robot_bridges/
     │   ├── sim_bridge/            ✅ 仿真桥：位置指令 → 力矩
-    │   └── hardware_bridge/       ⬜ 实机桥：电机 / IMU（待完成）
+    │   └── hardware_bridge/
+    │       └── joint_motors/      🚧 实机电机 UDP 节点（IMU 待接）
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
     │   └── state_machine/         ✅ 底层运动状态机
@@ -46,7 +48,6 @@ quad_ws/
 **尚未创建**（计划中）：
 
 ```
-    ├── controllers/inference_rknn/     ⬜ 板端 RKNN 推理
     ├── navigation/lidar_nav_cpp/       ⬜ 雷达导航
     ├── perception/aruco/               ⬜ 二维码识别
     └── manipulator/*                   ⬜ 机械臂
@@ -60,12 +61,12 @@ quad_ws/
 |---|---|---|
 | 契约 | `robot_interfaces` | 定义消息 |
 | 公共 | `robot_common` | 共享枚举与工具头文件 |
-| 控制 | `posture_controller`、`rl_controller`、`inference_pc` | 状态/策略 → 关节指令 |
-| 驱动 | `sim_bridge`（仿真） / `hardware_bridge`（实机，未做） | 关节指令 → 力矩 / 电机 |
+| 控制 | `posture_controller`、`rl_controller`、`inference_pc` / `inference_rknn` | 状态/策略 → 关节指令 |
+| 驱动 | `sim_bridge`（仿真） / `hardware_bridge/joint_motors`（实机电机） | 关节指令 → 力矩 / 电机 |
 | 决策 | `joystick_command`、`state_machine` | 输入 → 事件 → 状态 |
 | 装配 | `robot_bringup` | 参数与启动组合 |
 
-> `robot_bridges/` 是"关节指令 ↔ 力矩/电机"的桥接层：仿真用 `sim_bridge`，实机用 `hardware_bridge`。
+> `robot_bridges/` 是"关节指令 ↔ 力矩/电机"的桥接层：仿真用 `sim_bridge`，实机用 `hardware_bridge/joint_motors`。
 
 **核心解耦点**：`/quad/joint_cmd`（上）与 `/quad/encoder`（下）。
 上层控制不知道自己在跟实机还是仿真打交道，切换只发生在这两个话题之间。
@@ -96,7 +97,7 @@ state_machine
           /quad/joint_cmd (robot_interfaces/JointCmd)
               │
               ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (src/simulation)
-              └──► hardware_bridge（未实现，实机用）
+              └──► hardware_bridge/joint_motors（实机电机）
 ```
 
 ### 4.2 反馈链路
@@ -119,12 +120,13 @@ MuJoCo / 电机
 | `/quad/cmd_vel` | `geometry_msgs/msg/Twist` | `joystick_handler_node` | `state_machine`、`posture_controller` |
 | `/quad/state_array` | `std_msgs/msg/Int8MultiArray` | `state_machine` | `joystick_handler_node` |
 | `/quad/high_command` | `robot_interfaces/msg/HighCommands` | `state_machine` | `posture_controller`、`rl_controller` |
-| `/quad/obs_data` | `std_msgs/msg/Float32MultiArray`（270） | `rl_controller` | `policy_runner_pc` |
-| `/quad/quad_output` | `std_msgs/msg/Float32MultiArray`（12） | `policy_runner_pc` | `rl_controller` |
+| `/quad/obs_data` | `std_msgs/msg/Float32MultiArray`（270） | `rl_controller` | `policy_runner_pc` / `inference_rknn_node` |
+| `/quad/quad_output` | `std_msgs/msg/Float32MultiArray`（12） | `policy_runner_pc` / `inference_rknn_node` | `rl_controller` |
+| `/quad/inference_time` | `std_msgs/msg/Float64` | `policy_runner_pc` / `inference_rknn_node` | 监控 |
 | `/quad/policy_select` | `std_msgs/msg/Int8` | `rl_controller` | `policy_runner_pc`（预留） |
-| `/quad/joint_cmd` | `robot_interfaces/msg/JointCmd` | posture / rl | `sim_bridge` / `hardware_bridge` |
+| `/quad/joint_cmd` | `robot_interfaces/msg/JointCmd` | posture / rl | `sim_bridge` / `joint_motors` |
 | `/quad/joint_torques` | `robot_interfaces/msg/Torque` | `sim_bridge` | MuJoCo |
-| `/quad/encoder` | `robot_interfaces/msg/Encoder` | MuJoCo / 电机 | 各控制器 |
+| `/quad/encoder` | `robot_interfaces/msg/Encoder` | MuJoCo / `joint_motors` | 各控制器 |
 | `/quad/test_estm_state` | `robot_interfaces/msg/State` | MuJoCo / IMU | `rl_controller` |
 
 > 约定：话题名、节点名、参数键保持 `/quad` 前缀不变，只替换消息类型前缀。
@@ -151,7 +153,7 @@ MuJoCo / 电机
 
 - 节点 / 可执行：`pos_control_node`
 - 发布 `/quad/joint_cmd` @ 200 Hz（**RL_MOVE 状态下不发布**，把控制权交给 `rl_controller`）
-- 站姿使用 HIMLoco `home` 位形
+- 站姿使用 HIMLoco 默认站姿（对应模型 `stand` 关键帧）
 
 ### 6.4 `controllers/rl_controller`
 
@@ -162,22 +164,39 @@ MuJoCo / 电机
 
 ### 6.5 `controllers/inference_pc`
 
-- 节点 / 可执行：`policy_runner_pc`（与板端 `rknn_quad_node` 区分）
+- 节点 / 可执行：`policy_runner_pc`（PC 端；板端对应 `inference_rknn_node`）
 - 后端：ONNX Runtime（CPU）
 - 输入 270 / 输出 12，由 `/quad/obs_data` 驱动
 - 模型：`models/policy.onnx`（随包安装到 share）
 
-### 6.6 `robot_bridges/sim_bridge`
+### 6.6 `controllers/inference_rknn`
+
+- 节点 / 可执行：`inference_rknn_node`
+- 后端：Rockchip RKNN，固定加载 `models/policy.rknn`（RL_TROT）
+- 输入 270 / 输出 12，由 `/quad/obs_data` 驱动
+- 不订阅 `/quad/policy_select`，当前只支持 TROT
+- 仅板端可编译：需要 `rknn_api.h` / `librknnrt.so`
+- 与 `inference_pc` 互斥，由 `robot_launch.py` 的开关控制
+
+### 6.7 `robot_bridges/sim_bridge`
 
 - 节点 / 可执行：`joint_control_node`
 - 参数：`kp_scale=2000`、`kd_scale=1/3`、`torque_limit=33.5`、`damping_kd=3.0`、`control_rate_hz=500`
 - **仅用于仿真**，实机会和电机板内部 PD 冲突
 
-### 6.7 `commands/joystick_command`
+### 6.8 `robot_bridges/hardware_bridge/joint_motors`
+
+- 包 / 可执行：`joint_motors` / `joint_motors_node`
+- 发布 `/quad/encoder`，订阅 `/quad/joint_cmd`
+- UDP：本地 `1234` → `192.168.10.3:5001`
+- 参数：`log_file`（默认 `~/.ros/joint_motors_log.csv`）
+- **与 `sim_bridge` 互斥**：仿真时不要启动；实机启动时设 `enable_sim_bridge:=false`
+
+### 6.9 `commands/joystick_command`
 
 - 可执行：`joystick_input_node`（pygame）、`joystick_handler_node`
 
-### 6.8 `commands/state_machine`
+### 6.10 `commands/state_machine`
 
 - 可执行：`state_machine`
 - 状态：STOP / PASSIVE / FIXED_DOWN / FIXED_STAND / FREE_STAND / RL_MOVE / JUMP / STRIDE / SMALL_JUMP / KNEEL_CRAWL
@@ -185,12 +204,13 @@ MuJoCo / 电机
 - `high_command` @ 50 Hz，`state_array` @ 20 Hz
 - 已移除 `StateCommand`（task_manager 未接入）
 
-### 6.9 `robot_bringup`
+### 6.11 `robot_bringup`
 
-- `launch/sim.launch.py`：MuJoCo + 控制器 + 推理 + 状态机（手柄可选）
+- `launch/robot_launch.py`：控制器 + 推理（PC/RKNN 互斥开关）+ 状态机 + 可选 `sim_bridge` / `joint_motors`
+- MuJoCo 不再由本 launch 启动，改用 `simulate` 包单独启动
 - `config/{posture,rl,sim_bridge}.yaml`
 
-### 6.10 `simulation`（MuJoCo 仿真，已并入本仓库）
+### 6.12 `simulation`（MuJoCo 仿真，已并入本仓库）
 
 - 原独立工作区 `ctrl_sim`，现已迁入 `src/simulation/`
 - `simulate` 包：MuJoCo 物理步进 + ROS 2 桥接
@@ -203,7 +223,7 @@ MuJoCo / 电机
 
 | 检查 | 结果 |
 |---|---|
-| 全量编译 | 10 个包通过 |
+| 全量编译 | 通过；`inference_rknn` 无 RKNN SDK 时仅安装模型与配置 |
 | `/quad/obs_data` | 50 Hz，270 维 |
 | `/quad/joint_cmd`（RL 接管） | 50 Hz |
 | `/quad/joint_torques` | 500 Hz |
@@ -243,14 +263,14 @@ MuJoCo / 电机
 | 步 | 内容 | 说明 |
 |---|---|---|
 | 11 | 空目录占位 | `lidar_nav_cpp`、`aruco`、`manipulator/*` 只放 README |
-| 12 | `controllers/inference_rknn` | 板端 RKNN 推理（ONNX → RKNN） |
-| 13 | `robot_bridges/hardware_bridge` 实现 | 实机电机驱动 + IMU 读取、零位标定、限幅、急停 |
+| 12 | `controllers/inference_rknn` | 已迁移 RL_TROT 的 `policy.rknn`；板端 RKNN SDK 编译与实机验证待做 |
+| 13 | `robot_bridges/hardware_bridge` 实现 | `joint_motors` 电机节点已迁入；IMU 读取、零位标定、限幅、急停待完善 |
 | 14 | 任务/导航/感知/机械臂 | 从旧工程迁入 |
 
 **已知问题**
 
-1. `hardware_bridge` 尚未实现（电机 / IMU），实机无法运行
-2. RKNN 板端推理节点未创建
+1. `hardware_bridge/joint_motors` 电机节点已迁移；IMU、零位标定和急停链路尚未接入，实机完整运行仍需完善
+2. `inference_rknn` 已迁移 RL_TROT 的 `policy.rknn`；当前 x86 机器没有 RKNN SDK，节点未编译，需在板端安装 SDK 后验证
 3. pygame 未安装时手柄节点不可用
 4. 本机 conda 会污染编译环境，必须用 `scripts/build.sh`
 5. CREEP / UPSTAIR / KNEEL 策略未验证
@@ -268,17 +288,51 @@ source install/setup.bash
 
 ### 9.2 运行仿真
 
+仿真节点与控制栈分开启动，需要两个终端。
+
+终端 1：MuJoCo
+
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+export ROS_DOMAIN_ID=42
 
-ros2 launch robot_bringup sim.launch.py
+ros2 launch simulate simulate.launch.py
 ```
 
-不用手柄时加 `enable_joystick:=false`；只起控制栈（MuJoCo 另起）时加
-`start_sim:=false enable_sim_bridge:=false`。
+终端 2：控制栈
 
-### 9.3 手柄按键序列
+```bash
+source /opt/ros/humble/setup.bash
+source ~/quad_ws/install/setup.bash
+export ROS_DOMAIN_ID=42
+
+ros2 launch robot_bringup robot_launch.py
+```
+
+不用手柄时加 `enable_joystick:=false`。`robot_launch.py` 默认
+`enable_sim_bridge:=true`、`enable_joint_motors:=false`、
+`enable_pc_inference:=true`、`enable_rknn_inference:=false`。
+
+### 9.3 运行实机
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/quad_ws/install/setup.bash
+export ROS_DOMAIN_ID=0
+
+ros2 launch robot_bringup robot_launch.py \
+  enable_joint_motors:=true \
+  enable_sim_bridge:=false \
+  enable_pc_inference:=false \
+  enable_rknn_inference:=true
+```
+
+`joint_motors_node` 通过 UDP 与电机板通信，日志默认写入
+`~/.ros/joint_motors_log.csv`。`inference_pc` 与 `inference_rknn`
+互斥，不能同时启动；板端需要 RKNN SDK 才能编译 `inference_rknn_node`。
+
+### 9.4 手柄按键序列
 
 ```
 STOP
@@ -290,10 +344,15 @@ STOP
 
 策略切换：`RB + 十字键`；急停：`LB + B`。
 
-### 9.4 常用检查
+> 板端 `inference_rknn` 当前只包含 `RL_TROT` 的 `policy.rknn`，
+> 在板端运行时不要切换其它策略。
+
+### 9.5 常用检查
 
 ```bash
 ros2 topic hz /quad/obs_data
+ros2 topic hz /quad/quad_output
+ros2 topic hz /quad/inference_time
 ros2 topic hz /quad/joint_torques
 ros2 param get /quad/rl_control_node hip_reduction
 ros2 param get /quad/joint_control_node torque_limit
@@ -326,3 +385,5 @@ ros2 interface show robot_interfaces/msg/JointCmd
 | 2026-12-05 | `ctrl_sim` 消息类型同步完成 |
 | 2026-12-06 | 移除 `rl_command_source`（改用手柄）；精简消息接口（12 → 7）；新增 README/CONTRIBUTING/build.sh |
 | 2026-12-07 | 仿真包并入本仓库 `src/simulation/`；文档改为单工作区编译与运行 |
+| 2026-12-08 | 新增 `hardware_bridge/joint_motors` 实机电机节点；仿真改为独立终端启动；更新 black_dog 模型（默认 `lying`） |
+| 2026-12-09 | 新增 `inference_rknn`（RL_TROT `policy.rknn`）；`robot_launch.py` 增加 PC/RKNN 推理互斥开关 |

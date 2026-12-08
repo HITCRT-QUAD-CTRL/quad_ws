@@ -1,0 +1,6 @@
+/**:
+  ros__parameters:
+    # 空字符串 = 使用 share/inference_rknn/models/policy.rknn
+    model_path: ""
+    input_dim: 270
+    output_dim: 12

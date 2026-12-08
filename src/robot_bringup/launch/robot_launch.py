@@ -3,11 +3,26 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
-from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+
+
+def check_inference_switches(context):
+    pc_enabled = (
+        context.launch_configurations.get("enable_pc_inference", "true")
+        == "true"
+    )
+    rknn_enabled = (
+        context.launch_configurations.get("enable_rknn_inference", "false")
+        == "true"
+    )
+    if pc_enabled and rknn_enabled:
+        raise RuntimeError(
+            "enable_pc_inference and enable_rknn_inference cannot both be true"
+        )
+    return []
 
 
 def generate_launch_description():
@@ -17,17 +32,9 @@ def generate_launch_description():
     sim_bridge_cfg = os.path.join(bringup_share, "config", "sim_bridge.yaml")
     policy_cfg = os.path.join(
         get_package_share_directory("inference_pc"), "config", "policy.yaml")
-
-    # 复用 ctrl_sim 的 MuJoCo launch（节点自带 namespace "quad"）
-    simulate_share = get_package_share_directory("simulate")
-    sim_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(simulate_share, "launch", "simulate.launch.py")),
-        launch_arguments={
-            "start_keyframe": LaunchConfiguration("start_keyframe"),
-        }.items(),
-        condition=IfCondition(LaunchConfiguration("start_sim")),
-    )
+    inference_rknn_cfg = os.path.join(
+        get_package_share_directory("inference_rknn"),
+        "config", "inference_rknn.yaml")
 
     has_pygame = importlib.util.find_spec("pygame") is not None
     if not has_pygame:
@@ -68,7 +75,16 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("enable_sim_bridge")),
     )
 
-    inference_node = Node(
+    joint_motors_node = Node(
+        package="joint_motors",
+        executable="joint_motors_node",
+        name="joint_motors_node",
+        namespace="quad",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("enable_joint_motors")),
+    )
+
+    inference_pc_node = Node(
         package="inference_pc",
         executable="policy_runner_pc",
         name="policy_runner_pc",
@@ -78,6 +94,17 @@ def generate_launch_description():
             policy_cfg,
             {"model_path": LaunchConfiguration("policy_path")},
         ],
+        condition=IfCondition(LaunchConfiguration("enable_pc_inference")),
+    )
+
+    inference_rknn_node = Node(
+        package="inference_rknn",
+        executable="inference_rknn_node",
+        name="inference_rknn_node",
+        namespace="quad",
+        output="screen",
+        parameters=[inference_rknn_cfg],
+        condition=IfCondition(LaunchConfiguration("enable_rknn_inference")),
     )
 
     state_machine_node = Node(
@@ -108,26 +135,32 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument(
-            "start_keyframe", default_value="home",
-            description="MuJoCo 起始关键帧,RL 测试用 home(站姿)"),
-        DeclareLaunchArgument(
-            "start_sim", default_value="true",
-            description="是否启动 MuJoCo(仿真分机运行时设 false)"),
-        DeclareLaunchArgument(
             "enable_joystick", default_value="true",
             description="是否启动手柄节点(需要 pygame)"),
         DeclareLaunchArgument(
             "enable_sim_bridge", default_value="true",
             description="是否启动仿真 PD 桥；实机联调时设 false"),
         DeclareLaunchArgument(
+            "enable_joint_motors", default_value="false",
+            description="是否启用实机电机节点"),
+        DeclareLaunchArgument(
+            "enable_pc_inference", default_value="true",
+            description="是否启动 PC ONNX 推理节点"),
+        DeclareLaunchArgument(
+            "enable_rknn_inference", default_value="false",
+            description="是否启动板端 RKNN 推理节点"),
+        DeclareLaunchArgument(
             "policy_path", default_value="",
             description="空 = inference_pc 包内 models/policy.onnx"),
 
-        sim_launch,
+        OpaqueFunction(function=check_inference_switches),
+
         posture_node,
         rl_node,
         sim_bridge_node,
-        inference_node,
+        joint_motors_node,
+        inference_pc_node,
+        inference_rknn_node,
         state_machine_node,
         joystick_pub_node,
         joystick_handler_node,

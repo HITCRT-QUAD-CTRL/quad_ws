@@ -20,8 +20,8 @@
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
-| `hardware_bridge`（实机电机 / IMU） | ⬜ |
-| 板端 RKNN 推理 | ⬜ |
+| `hardware_bridge/joint_motors`（实机电机） | 🚧 电机节点已迁移，IMU 待接入 |
+| `inference_rknn`（板端 RL_TROT） | 🚧 已迁移，需板端 RKNN SDK 验证 |
 | 任务管理 / 导航 / 感知 / 机械臂 | ⬜ |
 
 ---
@@ -34,6 +34,7 @@
 | MuJoCo 仿真 | 已内置 `src/simulation`（含 MuJoCo 3.1.1 动态库与 black_dog 模型） |
 | `onnxruntime` | `pip3 install --user onnxruntime` |
 | `pygame`（可选） | `sudo apt install python3-pygame`，用手柄时需要 |
+| RKNN SDK（仅板端） | 需要 `rknn_api.h` 和 `librknnrt.so`，用于编译 `inference_rknn_node` |
 
 > 注意：`pip install onnxruntime` 可能把 numpy 升到 2.x，导致系统 `cv2` 失效。
 > 若出现，执行 `pip3 install --user "numpy<2"`（本机验证版本 1.26.4）。
@@ -60,17 +61,62 @@ source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
 ```
 
-启动：
+仿真节点和控制栈分开启动，需要两个终端。
+
+终端 1：启动 MuJoCo 仿真
 
 ```bash
+source /opt/ros/humble/setup.bash
+source ~/quad_ws/install/setup.bash
+export ROS_DOMAIN_ID=42
+
+ros2 launch simulate simulate.launch.py
+```
+
+终端 2：启动控制栈（默认不含实机电机节点）
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/quad_ws/install/setup.bash
+export ROS_DOMAIN_ID=42
+
 # 默认：手柄控制（需要 pygame）
-ros2 launch robot_bringup sim.launch.py
+ros2 launch robot_bringup robot_launch.py
 
 # 没有手柄 / 没装 pygame
-ros2 launch robot_bringup sim.launch.py enable_joystick:=false
+ros2 launch robot_bringup robot_launch.py enable_joystick:=false
+```
+
+控制栈默认使用 PC 推理：
+
+```text
+enable_pc_inference   = true
+enable_rknn_inference = false
 ```
 
 > 未安装 pygame 时，手柄节点会**自动跳过**并在日志里提示一行，其它节点正常运行。
+
+### 运行实机
+
+实机同样先 `source` 本工作区，然后启动电机节点；必须关闭仿真桥，并
+使用板端 RKNN 推理：
+
+```bash
+export ROS_DOMAIN_ID=0
+
+ros2 launch robot_bringup robot_launch.py \
+  enable_joint_motors:=true \
+  enable_sim_bridge:=false \
+  enable_pc_inference:=false \
+  enable_rknn_inference:=true
+```
+
+`joint_motors_node` 通过 UDP 与电机板通信，日志默认写入
+`~/.ros/joint_motors_log.csv`。
+
+> `inference_pc` 和 `inference_rknn` 互斥，不能同时为 `true`。
+> 板端需要安装 RKNN SDK（`rknn_api.h`、`librknnrt.so`）才能编译
+> `inference_rknn_node`。
 
 > ⚠️ **实机与仿真禁止共用同一个 `ROS_DOMAIN_ID`**。仿真统一使用：
 > ```bash
@@ -92,15 +138,28 @@ STOP
 策略切换：`RB + 十字键上/下/左/右` = TROT / CREEP / UPSTAIR / KNEEL
 急停：`LB + B`（DAMPING）
 
+> 板端 `inference_rknn` 当前只包含 `RL_TROT` 的 `policy.rknn`，
+> 在板端运行时不要切换其它策略。
+
 ### 启动参数
+
+`robot_bringup/robot_launch.py`：
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `start_keyframe` | `home` | MuJoCo 起始位形，RL 测试必须用 `home`；测起立可设 `lying` |
-| `start_sim` | `true` | 设 `false` 只起控制栈（仿真分机运行时用） |
 | `enable_joystick` | `true` | 没装 pygame 或无人值守时设 `false` |
-| `enable_sim_bridge` | `true` | 只起控制栈时设 `false`，避免仿真桥介入 |
+| `enable_sim_bridge` | `true` | 实机运行时必须设 `false` |
+| `enable_joint_motors` | `false` | 实机运行时设 `true` |
+| `enable_pc_inference` | `true` | 启动 PC ONNX 推理；板端运行时设 `false` |
+| `enable_rknn_inference` | `false` | 启动板端 RKNN 推理；板端运行时设 `true` |
 | `policy_path` | 空 | 空 = 包内 `models/policy.onnx`；可临时指定其它模型 |
+
+`simulate/simulate.launch.py`：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `start_keyframe` | `lying` | MuJoCo 起始位形，可选 `lying` / `stand` |
+| `start_paused` | `false` | 设 `true` 时启动后暂停，等按键开始 |
 
 ---
 
@@ -110,17 +169,21 @@ STOP
 ros2 run posture_controller pos_control_node
 ros2 run rl_controller rl_control_node
 ros2 run sim_bridge joint_control_node
+ros2 run joint_motors joint_motors_node
 ros2 run inference_pc policy_runner_pc
 ros2 run state_machine state_machine
 ros2 run joystick_command joystick_handler_node
+
+# 仅板端（需要 RKNN SDK）
+ros2 run inference_rknn inference_rknn_node
 ```
 
 ---
 
 ## 已知问题
 
-1. `hardware_bridge` 尚未实现（电机 / IMU），实机无法运行
-2. RKNN 板端推理节点未创建
+1. `hardware_bridge/joint_motors` 电机节点已迁移；IMU、零位标定和急停链路尚未接入，实机完整运行仍需完善
+2. `inference_rknn` 已迁移 RL_TROT 的 `policy.rknn`；当前 x86 机器没有 RKNN SDK，节点未编译，需在板端安装 SDK 后验证
 3. `task_manager` / 导航 / 感知 / 机械臂均未迁入
 4. pygame 未安装时手柄节点不可用
 5. 目前只对 TROT 策略做了参数对齐，CREEP / UPSTAIR 未验证
