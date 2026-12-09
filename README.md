@@ -20,7 +20,8 @@
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
-| `hardware_bridge/joint_motors`（实机电机） | 🚧 电机节点已迁移，IMU 待接入 |
+| `hardware_bridge/joint_motors`（实机电机） | 🚧 电机节点已迁移 |
+| `hardware_bridge/imu`（实机 IMU） | 🚧 串口节点已迁移，需板端验证 |
 | `inference_rknn`（板端 RL_TROT） | 🚧 已迁移，需板端 RKNN SDK 验证 |
 | 任务管理 / 导航 / 感知 / 机械臂 | ⬜ |
 
@@ -92,6 +93,7 @@ ros2 launch robot_bringup robot_launch.py enable_joystick:=false
 ```text
 enable_pc_inference   = true
 enable_rknn_inference = false
+enable_imu            = false
 ```
 
 > 未安装 pygame 时，手柄节点会**自动跳过**并在日志里提示一行，其它节点正常运行。
@@ -105,6 +107,7 @@ enable_rknn_inference = false
 export ROS_DOMAIN_ID=0
 
 ros2 launch robot_bringup robot_launch.py \
+  enable_imu:=true \
   enable_joint_motors:=true \
   enable_sim_bridge:=false \
   enable_pc_inference:=false \
@@ -113,6 +116,12 @@ ros2 launch robot_bringup robot_launch.py \
 
 `joint_motors_node` 通过 UDP 与电机板通信，日志默认写入
 `~/.ros/joint_motors_log.csv`。
+
+`imu_node` 通过 `/dev/ttyUSB0` 读取 HiPNUC IMU，默认波特率 `921600`。
+如果提示串口权限不足，需要把用户加入 `dialout` 组后重新登录。
+
+> 仿真时不要启用 `enable_imu`，因为 MuJoCo 也会发布
+> `/quad/test_estm_state`，两个发布者会混在一起。
 
 > `inference_pc` 和 `inference_rknn` 互斥，不能同时为 `true`。
 > 板端需要安装 RKNN SDK（`rknn_api.h`、`librknnrt.so`）才能编译
@@ -150,6 +159,7 @@ STOP
 | `enable_joystick` | `true` | 没装 pygame 或无人值守时设 `false` |
 | `enable_sim_bridge` | `true` | 实机运行时必须设 `false` |
 | `enable_joint_motors` | `false` | 实机运行时设 `true` |
+| `enable_imu` | `false` | 实机运行时设 `true`；仿真时必须保持 `false` |
 | `enable_pc_inference` | `true` | 启动 PC ONNX 推理；板端运行时设 `false` |
 | `enable_rknn_inference` | `false` | 启动板端 RKNN 推理；板端运行时设 `true` |
 | `policy_path` | 空 | 空 = 包内 `models/policy.onnx`；可临时指定其它模型 |
@@ -170,6 +180,8 @@ ros2 run posture_controller pos_control_node
 ros2 run rl_controller rl_control_node
 ros2 run sim_bridge joint_control_node
 ros2 run joint_motors joint_motors_node
+ros2 run imu imu_node
+ros2 run imu imu_listener
 ros2 run inference_pc policy_runner_pc
 ros2 run state_machine state_machine
 ros2 run joystick_command joystick_handler_node
@@ -182,7 +194,7 @@ ros2 run inference_rknn inference_rknn_node
 
 ## 已知问题
 
-1. `hardware_bridge/joint_motors` 电机节点已迁移；IMU、零位标定和急停链路尚未接入，实机完整运行仍需完善
+1. `hardware_bridge/joint_motors` 和 `hardware_bridge/imu` 已迁移；零位标定和急停链路尚未接入，实机完整运行仍需完善
 2. `inference_rknn` 已迁移 RL_TROT 的 `policy.rknn`；当前 x86 机器没有 RKNN SDK，节点未编译，需在板端安装 SDK 后验证
 3. `task_manager` / 导航 / 感知 / 机械臂均未迁入
 4. pygame 未安装时手柄节点不可用

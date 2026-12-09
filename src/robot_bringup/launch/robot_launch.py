@@ -35,6 +35,8 @@ def generate_launch_description():
     inference_rknn_cfg = os.path.join(
         get_package_share_directory("inference_rknn"),
         "config", "inference_rknn.yaml")
+    imu_cfg = os.path.join(
+        get_package_share_directory("imu"), "config", "imu.yaml")
 
     has_pygame = importlib.util.find_spec("pygame") is not None
     if not has_pygame:
@@ -107,6 +109,16 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("enable_rknn_inference")),
     )
 
+    imu_node = Node(
+        package="imu",
+        executable="imu_node",
+        name="imu_node",
+        namespace="quad",
+        output="screen",
+        parameters=[imu_cfg],
+        condition=IfCondition(LaunchConfiguration("enable_imu")),
+    )
+
     state_machine_node = Node(
         package="state_machine",
         executable="state_machine",
@@ -144,6 +156,9 @@ def generate_launch_description():
             "enable_joint_motors", default_value="false",
             description="是否启用实机电机节点"),
         DeclareLaunchArgument(
+            "enable_imu", default_value="false",
+            description="是否启用实机 IMU 串口节点"),
+        DeclareLaunchArgument(
             "enable_pc_inference", default_value="true",
             description="是否启动 PC ONNX 推理节点"),
         DeclareLaunchArgument(
@@ -159,6 +174,7 @@ def generate_launch_description():
         rl_node,
         sim_bridge_node,
         joint_motors_node,
+        imu_node,
         inference_pc_node,
         inference_rknn_node,
         state_machine_node,

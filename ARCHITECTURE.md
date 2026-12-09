@@ -37,7 +37,8 @@ quad_ws/
     ├── robot_bridges/
     │   ├── sim_bridge/            ✅ 仿真桥：位置指令 → 力矩
     │   └── hardware_bridge/
-    │       └── joint_motors/      🚧 实机电机 UDP 节点（IMU 待接）
+    │       ├── joint_motors/      🚧 实机电机 UDP 节点
+    │       └── imu/               🚧 实机 IMU 串口节点
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
     │   └── state_machine/         ✅ 底层运动状态机
@@ -62,7 +63,7 @@ quad_ws/
 | 契约 | `robot_interfaces` | 定义消息 |
 | 公共 | `robot_common` | 共享枚举与工具头文件 |
 | 控制 | `posture_controller`、`rl_controller`、`inference_pc` / `inference_rknn` | 状态/策略 → 关节指令 |
-| 驱动 | `sim_bridge`（仿真） / `hardware_bridge/joint_motors`（实机电机） | 关节指令 → 力矩 / 电机 |
+| 驱动 | `sim_bridge`（仿真） / `hardware_bridge/joint_motors`、`imu`（实机） | 关节指令 → 力矩 / 电机 / IMU |
 | 决策 | `joystick_command`、`state_machine` | 输入 → 事件 → 状态 |
 | 装配 | `robot_bringup` | 参数与启动组合 |
 
@@ -107,6 +108,8 @@ MuJoCo / 电机
   ├─ /quad/encoder          (robot_interfaces/Encoder: qpos, qvel)  500 Hz（仿真）
   ├─ /quad/test_estm_state  (robot_interfaces/State: 四元数、角速度、位置)
   └─ /quad/imu              (sensor_msgs/Imu，仿真用)
+
+实机 IMU 由 `imu_node` 从串口读取，发布 `/quad/test_estm_state`。
 ```
 
 ---
@@ -127,7 +130,7 @@ MuJoCo / 电机
 | `/quad/joint_cmd` | `robot_interfaces/msg/JointCmd` | posture / rl | `sim_bridge` / `joint_motors` |
 | `/quad/joint_torques` | `robot_interfaces/msg/Torque` | `sim_bridge` | MuJoCo |
 | `/quad/encoder` | `robot_interfaces/msg/Encoder` | MuJoCo / `joint_motors` | 各控制器 |
-| `/quad/test_estm_state` | `robot_interfaces/msg/State` | MuJoCo / IMU | `rl_controller` |
+| `/quad/test_estm_state` | `robot_interfaces/msg/State` | MuJoCo / `imu_node` | `rl_controller` |
 
 > 约定：话题名、节点名、参数键保持 `/quad` 前缀不变，只替换消息类型前缀。
 
@@ -192,11 +195,20 @@ MuJoCo / 电机
 - 参数：`log_file`（默认 `~/.ros/joint_motors_log.csv`）
 - **与 `sim_bridge` 互斥**：仿真时不要启动；实机启动时设 `enable_sim_bridge:=false`
 
-### 6.9 `commands/joystick_command`
+### 6.9 `robot_bridges/hardware_bridge/imu`
+
+- 包 / 可执行：`imu` / `imu_node`，调试节点 `imu_listener`
+- 串口：默认 `/dev/ttyUSB0`，波特率 `921600`
+- 发布 `/quad/test_estm_state`（`robot_interfaces/msg/State`）
+- 参数：`serial_port`、`baud_rate`、`frame_id`、`imu_topic`
+- **仿真时不要启动**：MuJoCo 也会发布 `/quad/test_estm_state`
+- 实机启动时设 `enable_imu:=true`；串口权限需要 `dialout` 组
+
+### 6.10 `commands/joystick_command`
 
 - 可执行：`joystick_input_node`（pygame）、`joystick_handler_node`
 
-### 6.10 `commands/state_machine`
+### 6.11 `commands/state_machine`
 
 - 可执行：`state_machine`
 - 状态：STOP / PASSIVE / FIXED_DOWN / FIXED_STAND / FREE_STAND / RL_MOVE / JUMP / STRIDE / SMALL_JUMP / KNEEL_CRAWL
@@ -204,13 +216,13 @@ MuJoCo / 电机
 - `high_command` @ 50 Hz，`state_array` @ 20 Hz
 - 已移除 `StateCommand`（task_manager 未接入）
 
-### 6.11 `robot_bringup`
+### 6.12 `robot_bringup`
 
-- `launch/robot_launch.py`：控制器 + 推理（PC/RKNN 互斥开关）+ 状态机 + 可选 `sim_bridge` / `joint_motors`
+- `launch/robot_launch.py`：控制器 + 推理（PC/RKNN 互斥开关）+ 状态机 + 可选 `sim_bridge` / `joint_motors` / `imu`
 - MuJoCo 不再由本 launch 启动，改用 `simulate` 包单独启动
 - `config/{posture,rl,sim_bridge}.yaml`
 
-### 6.12 `simulation`（MuJoCo 仿真，已并入本仓库）
+### 6.13 `simulation`（MuJoCo 仿真，已并入本仓库）
 
 - 原独立工作区 `ctrl_sim`，现已迁入 `src/simulation/`
 - `simulate` 包：MuJoCo 物理步进 + ROS 2 桥接
@@ -264,12 +276,12 @@ MuJoCo / 电机
 |---|---|---|
 | 11 | 空目录占位 | `lidar_nav_cpp`、`aruco`、`manipulator/*` 只放 README |
 | 12 | `controllers/inference_rknn` | 已迁移 RL_TROT 的 `policy.rknn`；板端 RKNN SDK 编译与实机验证待做 |
-| 13 | `robot_bridges/hardware_bridge` 实现 | `joint_motors` 电机节点已迁入；IMU 读取、零位标定、限幅、急停待完善 |
+| 13 | `robot_bridges/hardware_bridge` 实现 | `joint_motors` 和 `imu` 节点已迁入；零位标定、限幅、急停待完善 |
 | 14 | 任务/导航/感知/机械臂 | 从旧工程迁入 |
 
 **已知问题**
 
-1. `hardware_bridge/joint_motors` 电机节点已迁移；IMU、零位标定和急停链路尚未接入，实机完整运行仍需完善
+1. `hardware_bridge/joint_motors` 和 `hardware_bridge/imu` 已迁移；零位标定和急停链路尚未接入，实机完整运行仍需完善
 2. `inference_rknn` 已迁移 RL_TROT 的 `policy.rknn`；当前 x86 机器没有 RKNN SDK，节点未编译，需在板端安装 SDK 后验证
 3. pygame 未安装时手柄节点不可用
 4. 本机 conda 会污染编译环境，必须用 `scripts/build.sh`
@@ -312,7 +324,8 @@ ros2 launch robot_bringup robot_launch.py
 
 不用手柄时加 `enable_joystick:=false`。`robot_launch.py` 默认
 `enable_sim_bridge:=true`、`enable_joint_motors:=false`、
-`enable_pc_inference:=true`、`enable_rknn_inference:=false`。
+`enable_imu:=false`、`enable_pc_inference:=true`、
+`enable_rknn_inference:=false`。
 
 ### 9.3 运行实机
 
@@ -322,6 +335,7 @@ source ~/quad_ws/install/setup.bash
 export ROS_DOMAIN_ID=0
 
 ros2 launch robot_bringup robot_launch.py \
+  enable_imu:=true \
   enable_joint_motors:=true \
   enable_sim_bridge:=false \
   enable_pc_inference:=false \
@@ -329,8 +343,10 @@ ros2 launch robot_bringup robot_launch.py \
 ```
 
 `joint_motors_node` 通过 UDP 与电机板通信，日志默认写入
-`~/.ros/joint_motors_log.csv`。`inference_pc` 与 `inference_rknn`
-互斥，不能同时启动；板端需要 RKNN SDK 才能编译 `inference_rknn_node`。
+`~/.ros/joint_motors_log.csv`。`imu_node` 通过 `/dev/ttyUSB0` 读取
+HiPNUC IMU，默认波特率 `921600`；串口权限不足时需要把用户加入
+`dialout` 组。`inference_pc` 与 `inference_rknn` 互斥，不能同时启动；
+板端需要 RKNN SDK 才能编译 `inference_rknn_node`。
 
 ### 9.4 手柄按键序列
 
@@ -353,6 +369,7 @@ STOP
 ros2 topic hz /quad/obs_data
 ros2 topic hz /quad/quad_output
 ros2 topic hz /quad/inference_time
+ros2 topic hz /quad/test_estm_state
 ros2 topic hz /quad/joint_torques
 ros2 param get /quad/rl_control_node hip_reduction
 ros2 param get /quad/joint_control_node torque_limit
@@ -387,3 +404,4 @@ ros2 interface show robot_interfaces/msg/JointCmd
 | 2026-12-07 | 仿真包并入本仓库 `src/simulation/`；文档改为单工作区编译与运行 |
 | 2026-12-08 | 新增 `hardware_bridge/joint_motors` 实机电机节点；仿真改为独立终端启动；更新 black_dog 模型（默认 `lying`） |
 | 2026-12-09 | 新增 `inference_rknn`（RL_TROT `policy.rknn`）；`robot_launch.py` 增加 PC/RKNN 推理互斥开关 |
+| 2026-12-09 | 新增 `hardware_bridge/imu` 串口节点；`robot_launch.py` 增加 `enable_imu` 开关 |
