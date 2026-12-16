@@ -3,26 +3,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
-
-
-def check_inference_switches(context):
-    pc_enabled = (
-        context.launch_configurations.get("enable_pc_inference", "true")
-        == "true"
-    )
-    rknn_enabled = (
-        context.launch_configurations.get("enable_rknn_inference", "false")
-        == "true"
-    )
-    if pc_enabled and rknn_enabled:
-        raise RuntimeError(
-            "enable_pc_inference and enable_rknn_inference cannot both be true"
-        )
-    return []
 
 
 def generate_launch_description():
@@ -84,6 +68,15 @@ def generate_launch_description():
         namespace="quad",
         output="screen",
         condition=IfCondition(LaunchConfiguration("enable_joint_motors")),
+    )
+
+    joint_motors_im6014_node = Node(
+        package="joint_motors_im6014",
+        executable="joint_motors_im6014_node",
+        name="joint_motors_im6014_node",
+        namespace="quad",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("enable_joint_motors_im6014")),
     )
 
     inference_pc_node = Node(
@@ -156,24 +149,26 @@ def generate_launch_description():
             "enable_joint_motors", default_value="false",
             description="是否启用实机电机节点"),
         DeclareLaunchArgument(
+            "enable_joint_motors_im6014", default_value="false",
+            description="是否启用 IM6014 串口电机节点"),
+        DeclareLaunchArgument(
             "enable_imu", default_value="false",
             description="是否启用实机 IMU 串口节点"),
         DeclareLaunchArgument(
-            "enable_pc_inference", default_value="true",
+            "enable_pc_inference", default_value="false",
             description="是否启动 PC ONNX 推理节点"),
         DeclareLaunchArgument(
-            "enable_rknn_inference", default_value="false",
+            "enable_rknn_inference", default_value="true",
             description="是否启动板端 RKNN 推理节点"),
         DeclareLaunchArgument(
             "policy_path", default_value="",
             description="空 = inference_pc 包内 models/policy.onnx"),
 
-        OpaqueFunction(function=check_inference_switches),
-
         posture_node,
         rl_node,
         sim_bridge_node,
         joint_motors_node,
+        joint_motors_im6014_node,
         imu_node,
         inference_pc_node,
         inference_rknn_node,

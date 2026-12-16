@@ -42,8 +42,20 @@ quad_ws/
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
     │   └── state_machine/         ✅ 底层运动状态机
-    ├── simulation/                ✅ MuJoCo 仿真（simulate 包 + black_dog 模型）
     └── robot_bringup/             ✅ 配置与启动
+```
+
+MuJoCo 仿真已拆分为与 `quad_ws/` 同级的独立工作区：
+
+```
+quad_simulation_2027/
+├── build.sh                    # 编译入口（自动 source quad_ws/install）
+└── src/
+    ├── simulate/               ✅ simulate 包
+    ├── config/
+    ├── launch/
+    ├── models/                 ✅ black_dog 模型
+    └── utils/
 ```
 
 **尚未创建**（计划中）：
@@ -97,7 +109,7 @@ state_machine
               ▼
           /quad/joint_cmd (robot_interfaces/JointCmd)
               │
-              ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (src/simulation)
+              ├──► sim_bridge ──/quad/joint_torques──► MuJoCo (../quad_simulation_2027)
               └──► hardware_bridge/joint_motors（实机电机）
 ```
 
@@ -222,14 +234,14 @@ MuJoCo / 电机
 - MuJoCo 不再由本 launch 启动，改用 `simulate` 包单独启动
 - `config/{posture,rl,sim_bridge}.yaml`
 
-### 6.13 `simulation`（MuJoCo 仿真，已并入本仓库）
+### 6.13 `simulation`（MuJoCo 仿真，独立工作区）
 
-- 原独立工作区 `ctrl_sim`，现已迁入 `src/simulation/`
+- 位于与 `quad_ws` 同级的独立工作区 `~/quad_simulation_2027/`，代码在 `src/` 下
 - `simulate` 包：MuJoCo 物理步进 + ROS 2 桥接
 - `models/black_dog`：HIMLoco 训练用模型（总质量 14.228 kg）
 - 依赖 `robot_interfaces`，话题类型为 `robot_interfaces/msg/*`
 - MuJoCo 3.1.1 动态库随包提供（`simulate/lib/libmujoco.so.3.1.1`）
-- 构建产物与其它包一起生成，只需在 `quad_ws` 根目录 `colcon build`
+- 需先编译 `quad_ws`，再在 `quad_simulation_2027` 中运行 `./build.sh` 单独构建；运行仿真时需 source 两个工作区
 
 ### 已验证的实测结果
 
@@ -296,17 +308,22 @@ MuJoCo / 电机
 ```bash
 ./scripts/build.sh
 source install/setup.bash
+
+# 主工作区编译完成后，再编译独立的仿真工作区
+~/quad_simulation_2027/build.sh
+source ~/quad_simulation_2027/install/setup.bash
 ```
 
 ### 9.2 运行仿真
 
-仿真节点与控制栈分开启动，需要两个终端。
+仿真节点与控制栈分开启动，需要两个终端，均需 source 两个工作区。
 
 终端 1：MuJoCo
 
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+source ~/quad_simulation_2027/install/setup.bash
 export ROS_DOMAIN_ID=42
 
 ros2 launch simulate simulate.launch.py
@@ -317,6 +334,7 @@ ros2 launch simulate simulate.launch.py
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+source ~/quad_simulation_2027/install/setup.bash
 export ROS_DOMAIN_ID=42
 
 ros2 launch robot_bringup robot_launch.py
@@ -405,3 +423,4 @@ ros2 interface show robot_interfaces/msg/JointCmd
 | 2026-12-08 | 新增 `hardware_bridge/joint_motors` 实机电机节点；仿真改为独立终端启动；更新 black_dog 模型（默认 `lying`） |
 | 2026-12-09 | 新增 `inference_rknn`（RL_TROT `policy.rknn`）；`robot_launch.py` 增加 PC/RKNN 推理互斥开关 |
 | 2026-12-09 | 新增 `hardware_bridge/imu` 串口节点；`robot_launch.py` 增加 `enable_imu` 开关 |
+| 2026-12-16 | 将仿真拆分为与 `quad_ws` 同级的独立工作区 `quad_simulation_2027`，新增独立 `build.sh` |

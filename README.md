@@ -16,7 +16,7 @@
 | `rl_controller`（HIMLoco 对齐） | ✅ |
 | `inference_pc`（ONNX 推理） | ✅ |
 | `sim_bridge`（仿真 PD 桥） | ✅ |
-| `simulation`（MuJoCo + black_dog 模型） | ✅ |
+| `simulation`（MuJoCo + black_dog 模型） | ✅ 独立工作区 `~/quad_simulation_2027` |
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
@@ -32,7 +32,7 @@
 | 依赖 | 说明 |
 |---|---|
 | ROS 2 Humble | |
-| MuJoCo 仿真 | 已内置 `src/simulation`（含 MuJoCo 3.1.1 动态库与 black_dog 模型） |
+| MuJoCo 仿真 | 位于独立工作区 `~/quad_simulation_2027`（含 MuJoCo 3.1.1 动态库与 black_dog 模型） |
 | `onnxruntime` | `pip3 install --user onnxruntime` |
 | `pygame`（可选） | `sudo apt install python3-pygame`，用手柄时需要 |
 | RKNN SDK（仅板端） | 需要 `rknn_api.h` 和 `librknnrt.so`，用于编译 `inference_rknn_node` |
@@ -51,15 +51,26 @@ source install/setup.bash
 
 `scripts/build.sh` 已处理本机 conda 对 `PATH` / `LD_LIBRARY_PATH` 的污染，请勿直接 `colcon build`。
 
+仿真位于独立工作区 `~/quad_simulation_2027`。需先完成本工作区编译，再单独编译仿真工作区：
+
+```bash
+~/quad_simulation_2027/build.sh
+source ~/quad_simulation_2027/install/setup.bash
+```
+
+仿真工作区的 `build.sh` 会自动 source 本工作区的 `install/setup.bash` 以获取
+`robot_interfaces` 依赖。
+
 ---
 
 ## 运行仿真
 
-编译后只需要 source 本工作区：
+编译后需要 source 两个工作区：
 
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+source ~/quad_simulation_2027/install/setup.bash
 ```
 
 仿真节点和控制栈分开启动，需要两个终端。
@@ -69,6 +80,7 @@ source ~/quad_ws/install/setup.bash
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+source ~/quad_simulation_2027/install/setup.bash
 export ROS_DOMAIN_ID=42
 
 ros2 launch simulate simulate.launch.py
@@ -79,6 +91,7 @@ ros2 launch simulate simulate.launch.py
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/quad_ws/install/setup.bash
+source ~/quad_simulation_2027/install/setup.bash
 export ROS_DOMAIN_ID=42
 
 # 默认：手柄控制（需要 pygame）

@@ -24,7 +24,7 @@ using namespace std::chrono_literals;
 // const double CALIBRATION_TIME_SEC = 1.0;
 
 // #define CALIBRATION
-#define POSITION_ERROR_LIMIT
+//#define POSITION_ERROR_LIMIT
 
 const int kLocalPort = 1234;
 const std::string kTargetIp = "192.168.10.3";
