@@ -38,6 +38,8 @@ quad_ws/
     │   ├── sim_bridge/            ✅ 仿真桥：位置指令 → 力矩
     │   └── hardware_bridge/
     │       ├── joint_motors/      🚧 实机电机 UDP 节点
+    │       ├── joint_motors_im6014/ 🚧 实机 IM6014 单串口电机节点
+    │       ├── joint_motors_m8010/  🚧 实机 M8010-6 四路 RS485 电机节点
     │       └── imu/               🚧 实机 IMU 串口节点
     ├── commands/
     │   ├── joystick_command/      ✅ 手柄输入与事件映射
@@ -206,6 +208,17 @@ MuJoCo / 电机
 - UDP：本地 `1234` → `192.168.10.3:5001`
 - 参数：`log_file`（默认 `~/.ros/joint_motors_log.csv`）
 - **与 `sim_bridge` 互斥**：仿真时不要启动；实机启动时设 `enable_sim_bridge:=false`
+
+### 6.8.1 `robot_bridges/hardware_bridge/joint_motors_m8010`
+
+- 包 / 可执行：`joint_motors_m8010` / `joint_motors_m8010_node`
+- 发布 `/quad/encoder`，订阅 `/quad/joint_cmd`（`robot_interfaces/msg/*`）
+- 硬件：USB 转 4 路 RS485，每路 3 个 Unitree GO-M8010-6（电机 ID 0/1/2），4 个串口通道各一个通讯线程
+- 物理通道与逻辑关节顺序一致：`0=FL, 1=FR, 2=RL, 3=RR`
+- 参数：`serial_ports`、`baud_rate`（默认 4000000）、`leg_loop_sleep_ms`
+- 参数默认值内置节点代码（可用 ROS 参数覆盖）；启动开关 `enable_joint_motors_m8010:=true`
+- **机械常数（减速比/方向/零点）暂沿用白狗标定值，需黑狗实机重新标定**
+- 与 `joint_motors`、`joint_motors_im6014` 互斥
 
 ### 6.9 `robot_bridges/hardware_bridge/imu`
 

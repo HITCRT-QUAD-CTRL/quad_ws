@@ -2,10 +2,14 @@
 #define JOINT_MOTORS_IM6014_JOINT_MOTORS_IM6014_NODE_H
 
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
-#include <vector>
+#include <thread>
 
 #include "motor_protocol.h"
 #include "rclcpp/rclcpp.hpp"
@@ -15,8 +19,14 @@
 
 namespace joint_motors_im6014 {
 
+/** @brief 逻辑关节到物理电机（串口通道 + 本通道电机 ID）的映射 */
+struct MotorMap {
+    int serial_idx = 0;  // serial_ports 数组下标：0=FL, 1=FR, 2=RL, 3=RR
+    int motor_id = 0;    // 同一路 RS485 上的电机 ID：0/1/2
+};
+
 struct MotorCommand {
-    uint8_t mode = 0;  // 0: 停机, 1: FOC
+    uint8_t mode = 0;  // 0: 失能, 1: FOC 使能
     bool timeout = false;
     float torque = 0.0f;
     float speed = 0.0f;
@@ -38,64 +48,54 @@ class JointMotorsIm6014Node : public rclcpp::Node {
 
    private:
     static constexpr size_t JOINT_COUNT = 12;
-    static constexpr size_t MOTOR_ID_COUNT = 16;   // 电机共有 16 个 ID 可选
+    static constexpr size_t LEG_COUNT = 4;
+    static constexpr size_t MOTORS_PER_LEG = 3;
 
-    /** @brief 5 ms 定时任务：发送指令、读取反馈并发布编码器 */
-    void update_data();
-
-    /** @brief 非阻塞读取串口并取出校验通过的反馈数据区 */
-    void receiveFeedback();
-
-    /** @brief 给所有活动电机编码并发送控制帧 */
-    void sendMotorCommand();
-
-    /** @brief 把电机反馈换算为关节状态，并记录日志和告警 */
-    void updateMotorFeedback();
-
-    /** @brief 根据当前关节指令生成各电机的控制量 */
-    void updateMotorCommand();
-
-    /** @brief 一次完整的写操作：生成指令并发送 */
-    void write();
-
-    /** @brief 一次完整的读操作：接收反馈并更新关节状态 */
-    void read();
-
-    /** @brief 声明参数、校验配置、打开日志和串口 */
+    /** @brief 声明参数、校验配置并初始化关节换算关系 */
     void param_init();
 
-    /** @brief 接收 /quad/joint_cmd，保存模式、kp、kd 和目标位置 */
-    void jointcmd_callback(const robot_interfaces::msg::JointCmd::SharedPtr msg);
+    /** @brief 接收 /quad/joint_cmd，写入各腿共享的目标指令缓存 */
+    void jointcmd_callback(
+        const robot_interfaces::msg::JointCmd::SharedPtr msg);
 
-    /** @brief 退出时给所有活动电机尽力发送停止帧 */
-    void sendStopFramesBestEffort();
+    /** @brief 每条腿一个线程：依次与本腿 3 个电机通讯 */
+    void legControlLoop(int leg_id);
 
-    SerialCommunicator serial_communicator_;
-    MotorProtocol protocol_;
+    /** @brief 定时读取共享反馈并向 /quad/encoder 发布 */
+    void publishState();
 
-    std::string serial_port_name_;
-    int baudrate_ = 6000000;
-    int feedback_timeout_ms_ = 200;
-
+    // 关节空间换算参数
     std::array<double, JOINT_COUNT> motor_to_joint_scale_{};
     std::array<double, JOINT_COUNT> zero_offset_{};
-    std::vector<uint8_t> active_motor_ids_;     //  12 个电机实际用到的 ID
 
-    int state_ = 0;
-    std::array<double, JOINT_COUNT> kp_{};
-    std::array<double, JOINT_COUNT> kd_{};
-    std::array<double, JOINT_COUNT> pos_des_{};
-    std::array<MotorCommand, MOTOR_ID_COUNT> commands_{};
-    std::array<FeedbackSnapshot, MOTOR_ID_COUNT> feedback_{};
+    // ROS 参数
+    std::array<std::string, LEG_COUNT> serial_port_names_{};
+    int baud_rate_ = 6000000;
+    int leg_loop_sleep_ms_ = 2;
+    int response_timeout_ms_ = 20;
+    int feedback_timeout_ms_ = 200;
 
+    // 底层协议与硬件
+    MotorProtocol protocol_;
+    std::atomic<bool> running_{true};
+    std::array<std::unique_ptr<SerialCommunicator>, LEG_COUNT> serial_{};
+    std::array<std::thread, LEG_COUNT> leg_threads_;
+    std::array<std::mutex, LEG_COUNT> leg_mutex_;
+
+    // 主线程与 4 个通讯线程之间的共享缓存
+    std::array<MotorCommand, JOINT_COUNT> target_commands_{};
+    std::array<FeedbackSnapshot, JOINT_COUNT> current_feedback_{};
+
+    // 告警限频时间，只由状态发布定时器访问
     std::array<std::chrono::steady_clock::time_point, JOINT_COUNT>
         last_error_log_time_{};
     std::array<std::chrono::steady_clock::time_point, JOINT_COUNT>
         last_stale_log_time_{};
-    uint64_t logged_crc_errors_ = 0;
 
+    // ROS 2 对象
     rclcpp::Publisher<robot_interfaces::msg::Encoder>::SharedPtr encoder_pub_;
-    rclcpp::Subscription<robot_interfaces::msg::JointCmd>::SharedPtr joint_cmd_sub_;
+    rclcpp::Subscription<robot_interfaces::msg::JointCmd>::SharedPtr
+        joint_cmd_sub_;
     rclcpp::TimerBase::SharedPtr update_data_timer_;
     robot_interfaces::msg::Encoder encoder_msg_;
 };

@@ -20,7 +20,9 @@
 | `joystick_command` | ✅（需 pygame） |
 | `state_machine` | ✅ |
 | `robot_bringup` | ✅ |
-| `hardware_bridge/joint_motors`（实机电机） | 🚧 电机节点已迁移 |
+| `hardware_bridge/joint_motors`（实机电机 UDP） | 🚧 电机节点已迁移 |
+| `hardware_bridge/joint_motors_im6014`（实机 IM6014 串口） | 🚧 单串口电机节点已迁移 |
+| `hardware_bridge/joint_motors_m8010`（实机 M8010-6 四路 RS485） | 🚧 已迁移，机械常数待实机标定 |
 | `hardware_bridge/imu`（实机 IMU） | 🚧 串口节点已迁移，需板端验证 |
 | `inference_rknn`（板端 RL_TROT） | 🚧 已迁移，需板端 RKNN SDK 验证 |
 | 任务管理 / 导航 / 感知 / 机械臂 | ⬜ |
@@ -129,6 +131,19 @@ ros2 launch robot_bringup robot_launch.py \
 
 `joint_motors_node` 通过 UDP 与电机板通信，日志默认写入
 `~/.ros/joint_motors_log.csv`。
+
+使用 Unitree M8010-6 四路 RS485 驱动时改用：
+
+```bash
+ros2 launch robot_bringup robot_launch.py \
+  enable_imu:=true \
+  enable_joint_motors_m8010:=true \
+  enable_sim_bridge:=false \
+  enable_pc_inference:=false \
+  enable_rknn_inference:=true
+```
+
+串口与波特率等参数默认值写在节点代码中（可用 ROS 参数覆盖），说明见 `src/robot_bridges/hardware_bridge/joint_motors_m8010/README.md`。
 
 `imu_node` 通过 `/dev/ttyUSB0` 读取 HiPNUC IMU，默认波特率 `921600`。
 如果提示串口权限不足，需要把用户加入 `dialout` 组后重新登录。

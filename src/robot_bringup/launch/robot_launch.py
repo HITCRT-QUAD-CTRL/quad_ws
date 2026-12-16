@@ -79,6 +79,15 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("enable_joint_motors_im6014")),
     )
 
+    joint_motors_m8010_node = Node(
+        package="joint_motors_m8010",
+        executable="joint_motors_m8010_node",
+        name="joint_motors_m8010_node",
+        namespace="quad",
+        output="screen",
+        condition=IfCondition(LaunchConfiguration("enable_joint_motors_m8010")),
+    )
+
     inference_pc_node = Node(
         package="inference_pc",
         executable="policy_runner_pc",
@@ -152,13 +161,16 @@ def generate_launch_description():
             "enable_joint_motors_im6014", default_value="false",
             description="是否启用 IM6014 串口电机节点"),
         DeclareLaunchArgument(
+            "enable_joint_motors_m8010", default_value="false",
+            description="是否启用 M8010-6 四路 RS485 串口电机节点"),
+        DeclareLaunchArgument(
             "enable_imu", default_value="false",
             description="是否启用实机 IMU 串口节点"),
         DeclareLaunchArgument(
-            "enable_pc_inference", default_value="false",
+            "enable_pc_inference", default_value="true",
             description="是否启动 PC ONNX 推理节点"),
         DeclareLaunchArgument(
-            "enable_rknn_inference", default_value="true",
+            "enable_rknn_inference", default_value="false",
             description="是否启动板端 RKNN 推理节点"),
         DeclareLaunchArgument(
             "policy_path", default_value="",
@@ -169,6 +181,7 @@ def generate_launch_description():
         sim_bridge_node,
         joint_motors_node,
         joint_motors_im6014_node,
+        joint_motors_m8010_node,
         imu_node,
         inference_pc_node,
         inference_rknn_node,
