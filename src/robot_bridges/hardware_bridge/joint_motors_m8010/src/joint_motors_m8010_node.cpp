@@ -28,11 +28,8 @@ static constexpr std::array<UnitreeMotorMap, 12> LOGICAL_TO_UNITREE_MAP = {{
 // 以下数值暂时沿用旧白狗 unitree_motor_node 的标定值，仅作为迁移占位，
 // 上车前必须按新白狗实机重新确认减速比、方向系数和零点。
 
-static constexpr std::array<double, 12> MOTOR_REDUCTION_RATIO = {
-    6.33, 6.33, 6.33, 6.33, 6.33, 6.33,
-    6.33, 6.33, 6.33, 6.33, 6.33, 6.33};
-
 // 每条腿依次为 hip、thigh、calf 的外部减速比。
+// GO-M8010-6 协议输出/输入量已定义在关节输出端，无需再计入旧白狗 6.33 内部减速比。
 static constexpr std::array<double, 12> EXTERNAL_REDUCTION_RATIO = {
     1, 1, 1.166, 1, 1, 1.166, 1, 1, 1.166, 1, 1, 1.166};
 
@@ -186,7 +183,6 @@ void JointMotorsM8010Node::param_init() {
     const auto ports = this->declare_parameter<std::vector<std::string>>(
         "serial_ports", default_ports);
     baud_rate_ = this->declare_parameter<int>("baud_rate", 4000000);
-    damping_kd_ = this->declare_parameter<double>("damping_kd", 0.2);
     leg_loop_sleep_ms_ =
         this->declare_parameter<int>("leg_loop_sleep_ms", 2);
 
@@ -208,8 +204,7 @@ void JointMotorsM8010Node::param_init() {
 
     for (size_t i = 0; i < JOINT_COUNT; ++i) {
         motor_to_joint_scale_[i] =
-            1.0 / MOTOR_REDUCTION_RATIO[i] /
-            EXTERNAL_REDUCTION_RATIO[i] * LEG_MIRROR_COE[i];
+            LEG_MIRROR_COE[i] / EXTERNAL_REDUCTION_RATIO[i];
         zero_offset_[i] = JOINT_INIT_POS[i] - REAL_INIT_POS[i];
     }
 }
@@ -229,7 +224,7 @@ void JointMotorsM8010Node::jointcmd_callback(
         else if (msg->ctrl_mode == DAMPING_MODE) {
             cmd.mode = static_cast<unsigned short>(
                 queryMotorMode(MotorType::GO_M8010_6, MotorMode::FOC));
-            cmd.kd = static_cast<float>(damping_kd_);
+            cmd.kd = static_cast<float>(msg->kd[i]);
         } 
         else if (msg->ctrl_mode == ENABLE_MODE) {
             cmd.mode = static_cast<unsigned short>(

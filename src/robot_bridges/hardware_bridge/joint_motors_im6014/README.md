@@ -40,6 +40,90 @@ serial_ports[3] = RR，电机 ID 0、1、2
 | `response_timeout_ms` | `20` | 等待当前电机反馈的超时时间（ms） |
 | `feedback_timeout_ms` | `200` | 反馈过期告警阈值（ms） |
 
+## 串口权限与设备固定
+
+### 检查权限
+
+```bash
+ls -l /dev/ttyACM*
+id
+```
+
+设备应为 `root:dialout`、权限 `crw-rw----`，且当前用户组包含 `dialout`。如果没有：
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+之后需要**注销重新登录或重启**使权限生效；`newgrp dialout` 只对当前终端生效，不能替代重新登录。
+
+验证能否打开串口：
+
+```bash
+stty -F /dev/ttyACM0
+```
+
+不报 `Permission denied` 即表示权限正常。刚插上时显示默认波特率 `57600` 是正常的，节点启动后会自行配置为 `6000000`。不要使用 `sudo ros2 launch ...` 启动节点。
+
+如果串口已经可见但节点仍打开失败，检查是否被其他进程占用：
+
+```bash
+sudo lsof /dev/ttyACM0
+```
+
+`/dev/ttyACM*` 也可能被 ModemManager 抢占，必要时停用：
+
+```bash
+sudo systemctl disable --now ModemManager
+```
+
+### 用 udev 固定 4 路串口名称
+
+默认 `ttyACM0~3` 的顺序可能在插拔或重启后变化，建议绑定固定名称。先查看设备属性：
+
+```bash
+udevadm info -q property -n /dev/ttyACM0
+ls -l /dev/serial/by-id/ /dev/serial/by-path/
+```
+
+记录 `ID_VENDOR_ID`、`ID_MODEL_ID`、`ID_SERIAL_SHORT`、`ID_USB_INTERFACE_NUM` 或 `ID_PATH`，其中同一 USB 转 4 路模块通常用 `ID_USB_INTERFACE_NUM` 区分通道。创建 `/etc/udev/rules.d/99-quad-motors.rules`，示例：
+
+```udev
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="00", \
+  SYMLINK+="quad/leg_fl", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="01", \
+  SYMLINK+="quad/leg_fr", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="02", \
+  SYMLINK+="quad/leg_rl", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="03", \
+  SYMLINK+="quad/leg_rr", GROUP="dialout", MODE="0660"
+```
+
+请按 `udevadm info` 的实际输出填写字段，然后重新加载规则并重新插拔设备：
+
+```bash
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+ls -l /dev/quad/
+```
+
+使用固定名称时，将节点的 `serial_ports` 设置为：
+
+```yaml
+serial_ports:
+  - /dev/quad/leg_fl
+  - /dev/quad/leg_fr
+  - /dev/quad/leg_rl
+  - /dev/quad/leg_rr
+```
+
 ## 机械参数
 
 在 `src/joint_motors_im6014_node.cpp` 顶部修改：

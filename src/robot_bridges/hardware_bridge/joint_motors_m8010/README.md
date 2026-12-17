@@ -45,14 +45,98 @@ ros2 run joint_motors_m8010 joint_motors_m8010_node --ros-args \
   -p serial_ports:="['/dev/ttyACM0','/dev/ttyACM1','/dev/ttyACM2','/dev/ttyACM3']"
 ```
 
-建议使用 udev 规则给 4 个通道绑定固定名称，避免插拔或上电顺序变化导致腿序错乱。
+## 串口权限与设备固定
+
+### 检查权限
+
+```bash
+ls -l /dev/ttyACM*
+id
+```
+
+设备应为 `root:dialout`、权限 `crw-rw----`，且当前用户组包含 `dialout`。如果没有：
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+之后需要**注销重新登录或重启**使权限生效；`newgrp dialout` 只对当前终端生效，不能替代重新登录。
+
+验证能否打开串口：
+
+```bash
+stty -F /dev/ttyACM0
+```
+
+不报 `Permission denied` 即表示权限正常。刚插上时显示默认波特率 `57600` 是正常的，节点启动后会自行配置为 `4000000`。不要使用 `sudo ros2 launch ...` 启动节点。
+
+如果串口已经可见但节点仍打开失败，检查是否被其他进程占用：
+
+```bash
+sudo lsof /dev/ttyACM0
+```
+
+`/dev/ttyACM*` 也可能被 ModemManager 抢占，必要时停用：
+
+```bash
+sudo systemctl disable --now ModemManager
+```
+
+### 用 udev 固定 4 路串口名称
+
+默认 `ttyACM0~3` 的顺序可能在插拔或重启后变化，建议绑定固定名称。先查看设备属性：
+
+```bash
+udevadm info -q property -n /dev/ttyACM0
+ls -l /dev/serial/by-id/ /dev/serial/by-path/
+```
+
+记录 `ID_VENDOR_ID`、`ID_MODEL_ID`、`ID_SERIAL_SHORT`、`ID_USB_INTERFACE_NUM` 或 `ID_PATH`，其中同一 USB 转 4 路模块通常用 `ID_USB_INTERFACE_NUM` 区分通道。创建 `/etc/udev/rules.d/99-quad-motors.rules`，示例：
+
+```udev
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="00", \
+  SYMLINK+="quad/leg_fl", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="01", \
+  SYMLINK+="quad/leg_fr", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="02", \
+  SYMLINK+="quad/leg_rl", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", \
+  ATTRS{serial}=="XXXX", ENV{ID_USB_INTERFACE_NUM}=="03", \
+  SYMLINK+="quad/leg_rr", GROUP="dialout", MODE="0660"
+```
+
+请按 `udevadm info` 的实际输出填写字段，然后重新加载规则并重新插拔设备：
+
+```bash
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+ls -l /dev/quad/
+```
+
+使用固定名称时，将节点的 `serial_ports` 设置为：
+
+```yaml
+serial_ports:
+  - /dev/quad/leg_fl
+  - /dev/quad/leg_fr
+  - /dev/quad/leg_rl
+  - /dev/quad/leg_rr
+```
 
 ## 关节换算
 
 每个关节：
 
+GO-M8010-6 协议本身已按关节输出端定义，SDK 不再额外计入 6.33 内部减速比，节点只换算外部减速比。
+
 ```text
-scale = 1 / (电机减速比 * 外部减速比) * 方向系数
+scale = 方向系数 / 外部减速比
 qpos  = motor_q * scale + zero_offset
 qvel  = motor_dq * scale
 motor_q_cmd = (pos_des - zero_offset) / scale
@@ -62,7 +146,6 @@ motor_q_cmd = (pos_des - zero_offset) / scale
 
 `src/joint_motors_m8010_node.cpp` 顶部的以下常量暂时沿用旧白狗 `unitree_motor_node` 的标定值，仅作迁移占位，**上车前必须按黑狗实机重新确认**：
 
-- `MOTOR_REDUCTION_RATIO`（6.33）
 - `EXTERNAL_REDUCTION_RATIO`（小腿 1.166）
 - `LEG_MIRROR_COE`（方向系数，已按 FL、FR、RL、RR 重排）
 - `REAL_INIT_POS`（零点，已按 FL、FR、RL、RR 重排；标定方法：先将 `REAL_INIT_POS` 设为 0，把机器人摆到期望初始姿态，读取此时关节角度填入）
@@ -79,5 +162,3 @@ ros2 launch robot_bringup robot_launch.py \
 ```
 
 `enable_joint_motors`、`enable_joint_motors_im6014`、`enable_joint_motors_m8010` 三者互斥，只能启用一个。
-
-串口权限不足时需将用户加入 `dialout` 组并重新登录。
