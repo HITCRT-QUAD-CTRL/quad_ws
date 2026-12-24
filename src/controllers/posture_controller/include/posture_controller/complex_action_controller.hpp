@@ -1,5 +1,5 @@
-#ifndef UNIFIED_ACTION_CONTROLLER_HPP
-#define UNIFIED_ACTION_CONTROLLER_HPP
+#ifndef COMPLEX_ACTION_CONTROLLER_HPP
+#define COMPLEX_ACTION_CONTROLLER_HPP
 
 #include <array>
 #include <vector>
@@ -75,9 +75,9 @@ struct ActionPhase {
 };
 
 // 统一动作控制器类
-class UnifiedActionController {
+class ComplexActionController {
 public:
-    UnifiedActionController();
+    ComplexActionController();
     
     // 计算动作命令
     std::array<double, 12> compute_action_cmd(
@@ -180,4 +180,4 @@ private:
     const ActionData& get_action_data(ActionType action_type) const;
 };
 
-#endif // UNIFIED_ACTION_CONTROLLER_HPP
+#endif // COMPLEX_ACTION_CONTROLLER_HPP

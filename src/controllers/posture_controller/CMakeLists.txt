@@ -27,7 +27,9 @@ endif()
 
 add_executable(pos_control_node
   src/pos_control_node.cpp
-  src/unified_action_controller.cpp
+  src/simple_action_controller.cpp
+  src/complex_action_controller.cpp
+  src/kneel_crawl_controller.cpp
   )
 
 target_include_directories(pos_control_node PUBLIC

@@ -1,4 +1,4 @@
-#include "unified_action_controller.hpp"
+#include "complex_action_controller.hpp"
 #include <cmath>
 #include <array>
 #include <iostream>
@@ -6,14 +6,14 @@
 #include "robot_common/InterPolate.hpp"
 
 /* ========== 构造函数：初始化所有动作的相位表 ========== */
-UnifiedActionController::UnifiedActionController() {
+ComplexActionController::ComplexActionController() {
     init_stride_walking_phases();
     init_jump_add_phases();
     init_small_jump_phases();
 }
 
 /* ========== 初始化 StrideWalking 相位表 ========== */
-void UnifiedActionController::init_stride_walking_phases() {
+void ComplexActionController::init_stride_walking_phases() {
     stride_walking_data_.phases.resize(14);
     stride_walking_data_.phases[0] = {static_cast<int>(StrideWalkingState::Init),    stride_target_init,    0.8,  PD_NORMAL};
     stride_walking_data_.phases[1] = {static_cast<int>(StrideWalkingState::Down1),  stride_target_down1,   0.1,  PD_NORMAL};
@@ -31,7 +31,7 @@ void UnifiedActionController::init_stride_walking_phases() {
     stride_walking_data_.phases[13] = {static_cast<int>(StrideWalkingState::Stand),  stride_target_stand,    0.4,  PD_NORMAL};
 }
 /* ========== 初始化 JumpAdd 相位表 ========== */
-void UnifiedActionController::init_jump_add_phases() {
+void ComplexActionController::init_jump_add_phases() {
     jump_add_data_.phases.resize(15);
     jump_add_data_.phases[0] = {static_cast<int>(JumpState::Init),     jump_target_init,     0.5,  PD_NORMAL};
     jump_add_data_.phases[1] = {static_cast<int>(JumpState::Down),     jump_target_down,     0.5,  PD_NORMAL};
@@ -50,7 +50,7 @@ void UnifiedActionController::init_jump_add_phases() {
     jump_add_data_.phases[14] = {static_cast<int>(JumpState::Done),   jump_target_stand,    0.2,  PD_NORMAL};
 }
 // /* ========== 初始化 JumpAdd 相位表 ========== */
-// void UnifiedActionController::init_jump_add_phases() {
+// void ComplexActionController::init_jump_add_phases() {
 //     jump_add_data_.phases.resize(15);
 //     jump_add_data_.phases[0] = {static_cast<int>(JumpState::Init),     jump_target_init,     0.6,  PD_NORMAL};
 //     jump_add_data_.phases[1] = {static_cast<int>(JumpState::Down),     jump_target_down,     0.5,  PD_NORMAL};
@@ -70,7 +70,7 @@ void UnifiedActionController::init_jump_add_phases() {
 // }
 
 // /* ========== 初始化 SmallJump 相位表（8步骤） ========== */
-void UnifiedActionController::init_small_jump_phases() {
+void ComplexActionController::init_small_jump_phases() {
     small_jump_data_.phases.resize(12);  // 0-8: Init, Prepare, Crouch, Jump, Air, Land, Recover, Stand, Done
     small_jump_data_.phases[0] = {static_cast<int>(SmallJumpState::Init),    small_jump_target_init,    0.8,  PD_NORMAL};
     small_jump_data_.phases[1] = {static_cast<int>(SmallJumpState::Prepare),  small_jump_target_prepare, 0.4,  PD_NORMAL};
@@ -87,7 +87,7 @@ void UnifiedActionController::init_small_jump_phases() {
     small_jump_data_.phases[11] = {static_cast<int>(SmallJumpState::Done),   small_jump_target_push1,    0.3,   PD_NORMAL};
 }
 // /* ========== 初始化 SmallJump 相位表（8步骤） ========== */
-// void UnifiedActionController::init_small_jump_phases() {
+// void ComplexActionController::init_small_jump_phases() {
 //     small_jump_data_.phases.resize(12);  // 0-8: Init, Prepare, Crouch, Jump, Air, Land, Recover, Stand, Done
 //     small_jump_data_.phases[0] = {static_cast<int>(SmallJumpState::Init),    small_jump_target_init,    0.6,  PD_NORMAL};
 //     small_jump_data_.phases[1] = {static_cast<int>(SmallJumpState::Prepare),  small_jump_target_prepare, 0.5,  PD_NORMAL};
@@ -105,7 +105,7 @@ void UnifiedActionController::init_small_jump_phases() {
 // }
 
 /* ========== 统一接口：计算动作命令 ========== */
-std::array<double, 12> UnifiedActionController::compute_action_cmd(
+std::array<double, 12> ComplexActionController::compute_action_cmd(
     ActionType action_type,
     const std::array<double, 12>& current,
     double t) {
@@ -123,7 +123,7 @@ std::array<double, 12> UnifiedActionController::compute_action_cmd(
 }
 
 /* ========== 计算 StrideWalking 命令 ========== */
-std::array<double, 12> UnifiedActionController::compute_stride_walking_cmd(
+std::array<double, 12> ComplexActionController::compute_stride_walking_cmd(
     const std::array<double, 12>& current,
     double t) {
     
@@ -137,7 +137,7 @@ std::array<double, 12> UnifiedActionController::compute_stride_walking_cmd(
     }
     
     std::array<double, 12> pos_des_cur{};
-    auto logger = rclcpp::get_logger("UnifiedActionController");
+    auto logger = rclcpp::get_logger("ComplexActionController");
     
     const auto& phase = data.phases[data.current_phase];
     double tau = t - data.phase_start_time;
@@ -186,7 +186,7 @@ std::array<double, 12> UnifiedActionController::compute_stride_walking_cmd(
 }
 
 /* ========== 计算 JumpAdd 命令 ========== */
-std::array<double, 12> UnifiedActionController::compute_jump_add_cmd(
+std::array<double, 12> ComplexActionController::compute_jump_add_cmd(
     const std::array<double, 12>& current,
     double t) {
     
@@ -200,7 +200,7 @@ std::array<double, 12> UnifiedActionController::compute_jump_add_cmd(
     }
     
     std::array<double, 12> pos_des_cur{};
-    auto logger = rclcpp::get_logger("UnifiedActionController");
+    auto logger = rclcpp::get_logger("ComplexActionController");
     
     const auto& phase = data.phases[data.current_phase];
     double tau = t - data.phase_start_time;
@@ -247,7 +247,7 @@ std::array<double, 12> UnifiedActionController::compute_jump_add_cmd(
 }
 
 /* ========== 计算 SmallJump 命令 ========== */
-std::array<double, 12> UnifiedActionController::compute_small_jump_cmd(
+std::array<double, 12> ComplexActionController::compute_small_jump_cmd(
     const std::array<double, 12>& current,
     double t) {
     
@@ -261,7 +261,7 @@ std::array<double, 12> UnifiedActionController::compute_small_jump_cmd(
     }
     
     std::array<double, 12> pos_des_cur{};
-    auto logger = rclcpp::get_logger("UnifiedActionController");
+    auto logger = rclcpp::get_logger("ComplexActionController");
     
     const auto& phase = data.phases[data.current_phase];
     double tau = t - data.phase_start_time;
@@ -325,13 +325,13 @@ std::array<double, 12> UnifiedActionController::compute_small_jump_cmd(
 }
 
 /* ========== 获取当前状态ID ========== */
-int UnifiedActionController::get_current_state_id(ActionType action_type) const {
+int ComplexActionController::get_current_state_id(ActionType action_type) const {
     const ActionData& data = get_action_data(action_type);
     return data.phases.empty() ? -1 : static_cast<int>(data.current_phase);
 }
 
 /* ========== 获取当前PD参数 ========== */
-void UnifiedActionController::get_current_pd(ActionType action_type, double pd_out[6]) const {
+void ComplexActionController::get_current_pd(ActionType action_type, double pd_out[6]) const {
     const ActionData& data = get_action_data(action_type);
     
     if (data.phases.empty() || data.current_phase >= data.phases.size()) {
@@ -350,7 +350,7 @@ void UnifiedActionController::get_current_pd(ActionType action_type, double pd_o
 }
 
 /* ========== 重置动作 ========== */
-void UnifiedActionController::reset_action(ActionType action_type) {
+void ComplexActionController::reset_action(ActionType action_type) {
     ActionData& data = get_action_data(action_type);
     data.initialized = false;
     data.current_phase = 0;
@@ -361,13 +361,13 @@ void UnifiedActionController::reset_action(ActionType action_type) {
 }
 
 /* ========== 检查是否已初始化 ========== */
-bool UnifiedActionController::is_initialized(ActionType action_type) const {
+bool ComplexActionController::is_initialized(ActionType action_type) const {
     const ActionData& data = get_action_data(action_type);
     return data.initialized;
 }
 
 /* ========== 获取动作数据（非const版本） ========== */
-UnifiedActionController::ActionData& UnifiedActionController::get_action_data(ActionType action_type) {
+ComplexActionController::ActionData& ComplexActionController::get_action_data(ActionType action_type) {
     switch (action_type) {
         case ActionType::STRIDE_WALKING:
             return stride_walking_data_;
@@ -381,7 +381,7 @@ UnifiedActionController::ActionData& UnifiedActionController::get_action_data(Ac
 }
 
 /* ========== 获取动作数据（const版本） ========== */
-const UnifiedActionController::ActionData& UnifiedActionController::get_action_data(ActionType action_type) const {
+const ComplexActionController::ActionData& ComplexActionController::get_action_data(ActionType action_type) const {
     switch (action_type) {
         case ActionType::STRIDE_WALKING:
             return stride_walking_data_;
@@ -395,98 +395,98 @@ const UnifiedActionController::ActionData& UnifiedActionController::get_action_d
 }
 
 /* ========== StrideWalking 目标位置定义 ========== */
-const std::array<double, 12> UnifiedActionController::stride_target_init = {
+const std::array<double, 12> ComplexActionController::stride_target_init = {
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_down1 = {
+const std::array<double, 12> ComplexActionController::stride_target_down1 = {
     0.0,  0.0,  0.1,  
     0.0,  0.0,  0.1,   
     0.0,  0.0,  0.1,    
     0.0,  0.0,  0.1
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_up1 = {
+const std::array<double, 12> ComplexActionController::stride_target_up1 = {
     0.0,  -0.0,  1.1,  
     0.0,  -0.0,  1.1,   
     0.0,  0.1,  1.32,      
     0.0,  0.1,  1.32
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_up12 = {
+const std::array<double, 12> ComplexActionController::stride_target_up12 = {
     0.0,  -0.0,  1.1,  
     0.0,  -0.0,  1.1,   
     0.0,  0.1,  1.32,      
     0.0,  0.1,  1.32
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_middle = {
+const std::array<double, 12> ComplexActionController::stride_target_middle = {
     0.0,  -0.6,  0.7,  
     0.0,  -0.6,  0.7,   
     0.0,  -0.6,  0.7,   
     0.0,  -0.6,  0.7
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_reach = {
+const std::array<double, 12> ComplexActionController::stride_target_reach = {
     0.0,  -1.3,  1.2,  
     0.0,  -1.3,  1.2,     
     0.0,  -0.9,  1.1,   
     0.0,  -0.9,  1.1
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_buffer1 = {
+const std::array<double, 12> ComplexActionController::stride_target_buffer1 = {
     0.0,  -0.6,  1.0,  
     0.0,  -0.6,  1.0,   
     0.0,  -0.6,  1.0,   
     0.0,  -0.6,  1.0
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_wait = {
+const std::array<double, 12> ComplexActionController::stride_target_wait = {
     0.0,  -0.6,  0.7,  
     0.0,  -0.6,  0.7,   
     0.0,  -0.6,  0.8,   
     0.0,  -0.6,  0.8
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_down2 = {
+const std::array<double, 12> ComplexActionController::stride_target_down2 = {
     0.0,  -0.55,  0.65,  
     0.0,  -0.55,  0.65,   
     0.0,  -0.55,  0.65,   
     0.0,  -0.55,  0.65
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_up2 = {
+const std::array<double, 12> ComplexActionController::stride_target_up2 = {
     0.0,   -0.0,  1.0,  
     0.0,   -0.0,  1.0,   
     0.0,   -0.1,  1.8,   
     0.0,   -0.1,  1.8
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_up22 = {
+const std::array<double, 12> ComplexActionController::stride_target_up22 = {
     0.0,   -0.0,  1.0,  
     0.0,   -0.0,  1.0,   
     0.0,   -0.1,  1.8,   
     0.0,   -0.1,  1.8
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_still = {
+const std::array<double, 12> ComplexActionController::stride_target_still = {
     0.0,  -1.5,  0.9,  
     0.0,  -1.5,  0.9,   
     0.0,  -0.6,  0.7,   
     0.0,  -0.6,  0.7
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_done = {
+const std::array<double, 12> ComplexActionController::stride_target_done = {
     0.0,  -1.1,  0.7,  
     0.0,  -1.1,  0.7,   
     0.0,  -0.8,  1.1,   
     0.0,  -0.8,  1.1
 };
 
-const std::array<double, 12> UnifiedActionController::stride_target_stand = {
+const std::array<double, 12> ComplexActionController::stride_target_stand = {
     0.0,  -0.5, 0.6,  
     0.0,  -0.5, 0.6,  
     0.0,  -0.5, 0.6,    
@@ -494,97 +494,97 @@ const std::array<double, 12> UnifiedActionController::stride_target_stand = {
 };
 
 /* ========== JumpAdd 目标位置定义 ========== */
-const std::array<double, 12> UnifiedActionController::jump_target_init = {
+const std::array<double, 12> ComplexActionController::jump_target_init = {
     0.0,  0.2,  0.15,
     0.0,  0.2,  0.15,
     0.0,  0.2,  0.15,
     0.0,  0.2,  0.15
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_down = {
+const std::array<double, 12> ComplexActionController::jump_target_down = {
     0.0,  0.4,  0.2,
     0.0,  0.4,  0.2,
     0.0,  0.4,  0.2,
     0.0,  0.4,  0.2
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_jump = {
+const std::array<double, 12> ComplexActionController::jump_target_jump = {
     0.0,  -0.57,  1.55,
     0.0,  -0.57,  1.55,
     0.0,  -0.17,  0.685,
     0.0,  -0.17,  0.685
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_up = {
+const std::array<double, 12> ComplexActionController::jump_target_up = {
     0.0,  -0.0,  0.0,
     0.0,  -0.0,  0.0,
     0.0,  -0.15,  1.3,
     0.0,  -0.15,  1.3
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_wait1 = {
+const std::array<double, 12> ComplexActionController::jump_target_wait1 = {
     0.0,  -0.5,  0.0,
     0.0,  -0.5,  0.0,
     0.0,  -0.11,  1.3,
     0.0,  -0.11,  1.3
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_bala = {
+const std::array<double, 12> ComplexActionController::jump_target_bala = {
     0.0,  -0.0,  1.4,
     0.0,  -0.0,  1.4,
     0.0,  -0.11,  1.8,
     0.0,  -0.11,  1.8
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_down2 = {
+const std::array<double, 12> ComplexActionController::jump_target_down2 = {
     0.0,  -2.3,   1.5,
     0.0,  -2.3,   1.5,
     0.0,  -0.11,  1.6,
     0.0,  -0.11,  1.6
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_wait2 = {
+const std::array<double, 12> ComplexActionController::jump_target_wait2 = {
     0.0,  -2.3,   1.5,
     0.0,  -2.3,   1.5,
     0.7,  -0.11,  1.5,
     0.7,  -0.11,  1.5
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_pre_frog = {
+const std::array<double, 12> ComplexActionController::jump_target_pre_frog = {
     0.0,  -2.3,   1.5,
     0.0,  -2.3,   1.5,
     0.7,  -0.3,   0,
     0.7,  -0.3,   0
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_frog = {
+const std::array<double, 12> ComplexActionController::jump_target_frog = {
     0.0,  -2.3,   1.6,
     0.0,  -2.3,   1.6,
     0.7,  -1.6,   0,
     0.7,  -1.6,   0
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_push = {
+const std::array<double, 12> ComplexActionController::jump_target_push = {
     0.2,  -1.9,   1.7,
     0.2,  -1.9,   1.7, 
     0.0,  -1.2,   1.3,
     0.0,  -1.2,   1.3//1.8
 };
-const std::array<double, 12> UnifiedActionController::jump_target_stend = {
+const std::array<double, 12> ComplexActionController::jump_target_stend = {
     0.2,  -1.8, 1.3,  
     0.2,  -1.8, 1.3,  
     0.0,  -1.2,   1.3,
     0.0,  -1.2,   1.3//1.8
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_stend1 = {
+const std::array<double, 12> ComplexActionController::jump_target_stend1 = {
     0.2,  -1.7, 1.3,  
     0.2,  -1.7, 1.3,  
     0.0,  -0.9, 0.9,  
     0.0,  -0.9, 0.9  
 };
 
-const std::array<double, 12> UnifiedActionController::jump_target_stand = {
+const std::array<double, 12> ComplexActionController::jump_target_stand = {
     0.1, -1.0, 1.4,
     0.1, -1.0, 1.4,
     0.1, -0.8, 1.45,
@@ -592,21 +592,21 @@ const std::array<double, 12> UnifiedActionController::jump_target_stand = {
 };
 
 
-// const std::array<double, 12> UnifiedActionController::jump_target_stend = {
+// const std::array<double, 12> ComplexActionController::jump_target_stend = {
 //     0.0,  -1.8, 1.3,  
 //     0.0,  -1.8, 1.3,  
 //     0.0,  -0.9, 0.9,  
 //     0.0,  -0.9, 0.9  
 // };
 
-// const std::array<double, 12> UnifiedActionController::jump_target_stend1 = {
+// const std::array<double, 12> ComplexActionController::jump_target_stend1 = {
 //     0.0,  -1.7, 1.3,  
 //     0.0,  -1.7, 1.3,  
 //     0.0,  -0.9, 0.9,  
 //     0.0,  -0.9, 0.9  
 // };
 
-// const std::array<double, 12> UnifiedActionController::jump_target_stand = {
+// const std::array<double, 12> ComplexActionController::jump_target_stand = {
 //     0.0,  -0.8, 0.7,  
 //     0.0,  -0.8, 0.7,  
 //     0.0,  -0.3, 0.7,  
@@ -615,98 +615,98 @@ const std::array<double, 12> UnifiedActionController::jump_target_stand = {
 
 /* ========== SmallJump 目标位置定义（最远距离） ========== */
 // TODO: 用户需要填写这些参数
-const std::array<double, 12> UnifiedActionController::small_jump_target_init = {
+const std::array<double, 12> ComplexActionController::small_jump_target_init = {
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33,  
     0.0,  -0.17,  0.33
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_prepare = {
+const std::array<double, 12> ComplexActionController::small_jump_target_prepare = {
     0.0,  -0.35,  0.0,  
     0.0,  -0.35,  0.0,   
     0.0,  -0.35,  0.0,    
     0.0,  -0.35,  0.0
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_crouch = {
+const std::array<double, 12> ComplexActionController::small_jump_target_crouch = {
     0.0,  -0.35,  0.45,  
     0.0,  -0.35,  0.45,   
     0.0,  -0.35,  2.0,    
     0.0,  -0.35,  2.0
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_jump = {
+const std::array<double, 12> ComplexActionController::small_jump_target_jump = {
     0.0,  -0.35,  0.45,  
     0.0,  -0.35,  0.45,   
     0.0,  -0.35,  2.0,      
     0.0,  -0.35,  2.0
 };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_prepare = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_prepare = {
 //     0.0,  -0.0,  0.1,  
 //     0.0,  -0.0,  0.1,   
 //     0.0,  -0.0,  0.1,    
 //     0.0,  -0.0,  0.1
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_crouch = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_crouch = {
 //     0.0,  -0.0,  1.0,  
 //     0.0,  -0.0,  1.0,   
 //     0.0,  -0.0,  2.0,    
 //     0.0,  -0.0,  2.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_jump = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_jump = {
 //     0.0,  -0.0,  1.0,  
 //     0.0,  -0.0,  1.0,   
 //     0.0,  -0.0,  2.0,      
 //     0.0,  -0.0,  2.0
 // };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_air = {
+const std::array<double, 12> ComplexActionController::small_jump_target_air = {
     0.0,  -0.7,  0.8,  
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_land = {
+const std::array<double, 12> ComplexActionController::small_jump_target_land = {
     0.0,  -0.7,  0.8,  
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_recover = {
+const std::array<double, 12> ComplexActionController::small_jump_target_recover = {
     0.0,  -0.7,  0.8,  
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8,   
     0.0,  -0.7,  0.8
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_still = {
+const std::array<double, 12> ComplexActionController::small_jump_target_still = {
     0.0,  -0.4,  0.6,  
     0.0,  -0.4,  0.6,   
     0.0,  -0.3,  0.6,   
     0.0,  -0.3,  0.6
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_stand = {
+const std::array<double, 12> ComplexActionController::small_jump_target_stand = {
     0.0,  -0.4,  0.6,  
     0.0,  -0.4,  0.6,   
     0.0,  -0.3,  0.6,   
     0.0,  -0.3,  0.6
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_push = {
+const std::array<double, 12> ComplexActionController::small_jump_target_push = {
     0.0,  -0.4,  0.6,  
     0.0,  -0.4,  0.6,   
     0.0,  -0.3,  0.6,   
     0.0,  -0.3,  0.6
 };
 
-const std::array<double, 12> UnifiedActionController::small_jump_target_push1 = {
+const std::array<double, 12> ComplexActionController::small_jump_target_push1 = {
     0.0,  -0.4,  0.6,  
     0.0,  -0.4,  0.6,   
     0.0,  -0.3,  0.6,   
@@ -714,63 +714,63 @@ const std::array<double, 12> UnifiedActionController::small_jump_target_push1 = 
 };
 /* ========== SmallJump 目标位置定义（8步骤，参数待用户填写） 可以跳过15cm========== */
 // // TODO: 用户需要填写这些参数
-// const std::array<double, 12> UnifiedActionController::small_jump_target_init = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_init = {
 //     0.0,  -0.17,  0.33,  
 //     0.0,  -0.17,  0.33,  
 //     0.0,  -0.17,  0.33,  
 //     0.0,  -0.17,  0.33
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_prepare = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_prepare = {
 //     0.0,  -0.2,  0.1,  
 //     0.0,  -0.2,  0.1,   
 //     0.0,  -0.2,  0.1,    
 //     0.0,  -0.2,  0.1
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_crouch = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_crouch = {
 //     0.0,  -0.4,  1.0,  
 //     0.0,  -0.4,  1.0,   
 //     0.0,  -0.2,  2.0,    
 //     0.0,  -0.2,  2.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_jump = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_jump = {
 //     0.0,  -0.4,  1.0,  
 //     0.0,  -0.4,  1.0,   
 //     0.0,  -0.2,  2.0,      
 //     0.0,  -0.2,  2.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_air = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_air = {
 //     0.0,  -1.6,  1.7,  
 //     0.0,  -1.6,  1.7,   
 //     0.0,  -0.2,  2.0,      
 //     0.0,  -0.2,  2.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_land = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_land = {
 //     0.0,  -1.5,  1.3,  
 //     0.0,  -1.5,  1.3,  
 //     0.0,  -0.2,  2.0,      
 //     0.0,  -0.2,  2.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_recover = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_recover = {
 //     0.0,  -1.0,  0.8,  
 //     0.0,  -1.0,  0.8,    
 //     0.0,  -0.7,  0.6,   
 //     0.0,  -0.7,  0.6
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_still = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_still = {
 //     0.0,  -0.4,  0.6,  
 //     0.0,  -0.4,  0.6,   
 //     0.0,  -0.3,  0.6,   
 //     0.0,  -0.3,  0.6
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_stand = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_stand = {
 //     0.0,  -0.4,  0.6,  
 //     0.0,  -0.4,  0.6,   
 //     0.0,  -0.3,  0.6,   
@@ -778,77 +778,77 @@ const std::array<double, 12> UnifiedActionController::small_jump_target_push1 = 
 // };
 // /* ========== SmallJump 目标位置定义（15cm全过程可行） ========== */
 // // TODO: 用户需要填写这些参数
-// const std::array<double, 12> UnifiedActionController::small_jump_target_init = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_init = {
 //     0.0,  0.2,  0.15,
 //     0.0,  0.2,  0.15,
 //     0.0,  0.2,  0.15,
 //     0.0,  0.2,  0.15
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_prepare = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_prepare = {
 //     0.0,  0.4,  0.2,
 //     0.0,  0.4,  0.2,
 //     0.0,  0.4,  0.2,
 //     0.0,  0.4,  0.2
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_crouch = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_crouch = {
 //     0.0,  -0.57,  1.5,
 //     0.0,  -0.57,  1.5,
 //     0.0,  -0.17,  0.685,
 //     0.0,  -0.17,  0.685
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_jump = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_jump = {
 //     0.0,  -0.0,  0.0,
 //     0.0,  -0.0,  0.0,
 //     0.0,  -0.15,  1.7,
 //     0.0,  -0.15,  1.7
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_air = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_air = {
 //     0.0,  -1.4,  1.0,
 //     0.0,  -1.4,  1.0,
 //     0.0,  -0.11,  1.5,
 //     0.0,  -0.11,  1.5
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_land = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_land = {
 //     0.0,  -1.0,  0.8,  
 //     0.0,  -1.0,  0.8,    
 //     0.0,  -0.7,  0.6,   
 //     0.0,  -0.7,  0.6
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_recover = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_recover = {
 //     0.0,  -0.9,  0.6,  
 //     0.0,  -0.9,  0.6,   
 //     0.0,  -0.3,  0.6,   
 //     0.0,  -0.3,  0.6
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_still = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_still = {
 //     0.0,  -0.8,  0.2,  
 //     0.0,  -0.8,  0.2,   
 //     0.7,   0.5,  0.2,   
 //     0.7,   0.5,  0.2
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_stand = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_stand = {
 //     0.0,  -0.6,  0.6,  
 //     0.0,  -0.6,  0.6,   
 //     0.7,  -1.2,  0.0,   
 //     0.7,  -1.2,  0.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_push = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_push = {
 //     0.0,  -0.6,  0.6,  
 //     0.0,  -0.6,  0.6,   
 //     0.0,  -1.2,  0.0,   
 //     0.0,  -1.2,  0.0
 // };
 
-// const std::array<double, 12> UnifiedActionController::small_jump_target_push1 = {
+// const std::array<double, 12> ComplexActionController::small_jump_target_push1 = {
 //     0.0,  -0.6,  0.6,  
 //     0.0,  -0.6,  0.6,   
 //     0.0,  -0.6,  0.6,   

@@ -1,39 +1,4 @@
 #include "pos_control_node.h"
-#include <cmath>
-
-static const std::vector<double> POS_STAND = {
-    0.0,  -1, 1.4,  
-    0.0,  -1, 1.4,  
-    0.0,  -0.8, 1.4,  
-    0.0,  -0.8, 1.4 
-};
-
-
-static const std::vector<double> POS_DOWN = {
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-};
-
-static const std::vector<double> POS_CREEP = {
-    0.3, -0.4, 0.6,
-    0.3, -0.4, 0.6,
-    0.3, -0.4, 0.6,
-    0.3, -0.4, 0.6,
-};
-
-static const std::vector<double> POS_KNEEL_PREPARE = {
-    -0.1, -1.1, 0.7,
-    -0.1, -1.1, 0.7,
-    -0.1, -1.1, 0.7,
-    -0.1, -1.1, 0.7,
-};
-
-static const std::vector<double> POS_KNEEL_CRAWL_DEFAULT = {
-    -0.0, -1.1, 0.8,
-    -0.0, -1.1, 0.8,
-    -0.0, -1.1, 0.8,
-    -0.0, -1.1, 0.8,
-};
 
 PosControlNode::PosControlNode() : Node("pos_control_node") {
     joint_cmd_pub_ =
@@ -77,14 +42,14 @@ PosControlNode::PosControlNode() : Node("pos_control_node") {
     pd_param_default_[3] = this->get_parameter("kd_hip").as_double();
     pd_param_default_[4] = this->get_parameter("kd_thigh").as_double();
     pd_param_default_[5] = this->get_parameter("kd_calf").as_double();
-    set_pd_from_array(pd_param_default_);
-    
+    pd_param_current_ = pd_param_default_;
+
     // 姿态关节位置参数
-    this->declare_parameter("pos_stand", POS_STAND);
-    this->declare_parameter("pos_down", POS_DOWN);
-    this->declare_parameter("pos_creep", POS_CREEP);
-    this->declare_parameter("pos_kneel_prepare", POS_KNEEL_PREPARE);
-    this->declare_parameter("pos_kneel_crawl", POS_KNEEL_CRAWL_DEFAULT);
+    this->declare_parameter("pos_stand", SimpleActionController::DEFAULT_POS_STAND);
+    this->declare_parameter("pos_down", SimpleActionController::DEFAULT_POS_DOWN);
+    this->declare_parameter("pos_creep", SimpleActionController::DEFAULT_POS_CREEP);
+    this->declare_parameter("pos_kneel_prepare", KneelCrawlController::DEFAULT_POS_KNEEL_PREPARE);
+    this->declare_parameter("pos_kneel_crawl", SimpleActionController::DEFAULT_POS_KNEEL_CRAWL);
     this->declare_parameter<double>("kneel_prepare_duration", 1.0);
     this->declare_parameter<double>("kneel_gait_period", 1.5);
     this->declare_parameter<double>("kneel_thigh_amplitude", 0.2);
@@ -92,21 +57,27 @@ PosControlNode::PosControlNode() : Node("pos_control_node") {
     this->declare_parameter<double>("kneel_rear_thigh_amp_scale", 1.35);
     this->declare_parameter<double>("kneel_rear_calf_lift_offset", -0.08);
     this->declare_parameter<double>("kneel_stop_blend_duration", 1.0);
-    pos_stand_ = this->get_parameter("pos_stand").as_double_array();
-    pos_down_  = this->get_parameter("pos_down").as_double_array();
-    pos_creep_  = this->get_parameter("pos_creep").as_double_array();
-    pos_kneel_prepare_ = this->get_parameter("pos_kneel_prepare").as_double_array();
-    pos_kneel_crawl_ = this->get_parameter("pos_kneel_crawl").as_double_array();
-    kneel_prepare_duration_ = this->get_parameter("kneel_prepare_duration").as_double();
-    kneel_gait_period_ = this->get_parameter("kneel_gait_period").as_double();
-    kneel_thigh_amp_ = this->get_parameter("kneel_thigh_amplitude").as_double();
-    kneel_trigger_vel_x_ = this->get_parameter("kneel_trigger_vel_x").as_double();
-    kneel_rear_thigh_amp_scale_ = this->get_parameter("kneel_rear_thigh_amp_scale").as_double();
-    kneel_rear_calf_lift_offset_ = this->get_parameter("kneel_rear_calf_lift_offset").as_double();
-    kneel_stop_blend_duration_ = this->get_parameter("kneel_stop_blend_duration").as_double();
-    kneel_gait_start_time_ = this->now();
 
-}   
+    simple_controller_.configure(
+        this->get_parameter("pos_stand").as_double_array(),
+        this->get_parameter("pos_down").as_double_array(),
+        this->get_parameter("pos_creep").as_double_array(),
+        this->get_parameter("pos_kneel_crawl").as_double_array(),
+        pd_param_default_,
+        pos_change_duration_);
+
+    KneelCrawlConfig kneel_cfg;
+    kneel_cfg.pos_kneel_prepare = this->get_parameter("pos_kneel_prepare").as_double_array();
+    kneel_cfg.prepare_duration = this->get_parameter("kneel_prepare_duration").as_double();
+    kneel_cfg.gait_period = this->get_parameter("kneel_gait_period").as_double();
+    kneel_cfg.thigh_amp = this->get_parameter("kneel_thigh_amplitude").as_double();
+    kneel_cfg.trigger_vel_x = this->get_parameter("kneel_trigger_vel_x").as_double();
+    kneel_cfg.rear_thigh_amp_scale = this->get_parameter("kneel_rear_thigh_amp_scale").as_double();
+    kneel_cfg.rear_calf_lift_offset = this->get_parameter("kneel_rear_calf_lift_offset").as_double();
+    kneel_cfg.stop_blend_duration = this->get_parameter("kneel_stop_blend_duration").as_double();
+    kneel_controller_.configure(kneel_cfg);
+    kneel_controller_.reset(this->now().seconds());
+}
 
 void PosControlNode::encoder_callback(
     const robot_interfaces::msg::Encoder::SharedPtr msg) {
@@ -145,212 +116,100 @@ void PosControlNode::update_pos_cmd() {
     std::lock_guard<std::mutex> lk(set_pos_mutex);
 
     rclcpp::Time t = this->now();  // 当前时间
-    constexpr double kPi = 3.14159265358979323846;
     double time_from_start = (t - action_start_time_).seconds();
-    // RCLCPP_INFO(this->get_logger(),"current state:%d",current_state_);
+    double t_sec = t.seconds();
+
     // 设置轨迹
     robot_interfaces::msg::JointCmd msg;
-    bool is_rl_mode=false;
-    const std::vector<double>* target_pos = nullptr;
+    bool is_rl_mode = false;
 
-    switch (current_state_) {
-        case STOP:
-            msg.ctrl_mode = DISABLE_MODE;
-            break;
-        case PASSIVE:
-            msg.ctrl_mode = DAMPING_MODE;
-            for(int i=0;i<12;i++)
-                pos_des_cur_[i] = pos_cur_[i];
-            set_pd_from_array(pd_param_default_);
-            break;
-        case FIXED_DOWN:
-            msg.ctrl_mode = ENABLE_MODE;
-            target_pos = &pos_down_;
-            set_pd_from_array(pd_param_default_);
-            // update_jointcmd_smoothly(pos_down_, time_from_start, pos_change_duration_);
-            break;
-        case FIXED_STAND:
-            msg.ctrl_mode = ENABLE_MODE;
-            if(current_policy_ == TROT){
-                target_pos = &pos_stand_;
-            }else if(current_policy_ == CREEP){
-                target_pos = &pos_creep_;
-            }else if(current_policy_ == UPSTAIR){
-                target_pos = &pos_stand_;
-            }else if(current_policy_ == KNEEL_CRAWL_POLICY){
-                target_pos = &pos_kneel_crawl_;
-            }
-            set_pd_from_array(pd_param_default_);
-            // update_jointcmd_smoothly(pos_stand_, time_from_start, pos_change_duration_);
-            break;
-        case FREE_STAND:
-            msg.ctrl_mode = ENABLE_MODE;
-            set_pd_from_array(pd_param_default_);
-            break;
-        case RL_MOVE:
-            is_rl_mode = true;
-            for(int i=0;i<12;i++)
-                pos_des_cur_[i] = pos_cur_[i]; 
-            break;
-        case JUMP:{
-            msg.ctrl_mode = ENABLE_MODE;
-            auto pos_des_ = action_controller_.compute_action_cmd(
-                ActionType::JUMP_ADD, pos_start_arr, time_from_start);
-            for (int i = 0; i < 12; ++i){
-                pos_des_cur_[i] = pos_des_[i];
-            }
-
-            double pd_param[6];
-            action_controller_.get_current_pd(ActionType::JUMP_ADD, pd_param);
-            set_pd_from_array(pd_param);
-
-            break;
-            }
-        case STRIDE:{
-            msg.ctrl_mode = ENABLE_MODE;
-            auto pos_des_ = action_controller_.compute_action_cmd(
-                ActionType::STRIDE_WALKING, pos_start_arr, time_from_start);
-            for (int i = 0; i < 12; ++i){
-                pos_des_cur_[i] = pos_des_[i];
-            }
-
-            double pd_param[6];
-            action_controller_.get_current_pd(ActionType::STRIDE_WALKING, pd_param);
-            set_pd_from_array(pd_param);
-
-            break;
-            }
-        case SMALL_JUMP:{
-            msg.ctrl_mode = ENABLE_MODE;
-            auto pos_des_ = action_controller_.compute_action_cmd(
-                ActionType::SMALL_JUMP, pos_start_arr, time_from_start);
-            for (int i = 0; i < 12; ++i){
-                pos_des_cur_[i] = pos_des_[i];
-            }
-
-            double pd_param[6];
-            action_controller_.get_current_pd(ActionType::SMALL_JUMP, pd_param);
-            set_pd_from_array(pd_param);
-
-            break;
-            }
-        case KNEEL_CRAWL: {
-            msg.ctrl_mode = ENABLE_MODE;
-            set_pd_from_array(pd_param_default_);
-
-            if (time_from_start < kneel_prepare_duration_) {
-                update_jointcmd_smoothly(pos_kneel_prepare_, time_from_start, kneel_prepare_duration_);
-                kneel_crawl_active_ = false;
-                kneel_stop_blending_ = false;
-                kneel_gait_start_time_ = t;
+    if (simple_controller_.handles(current_state_)) {
+        SimpleActionOutput out = simple_controller_.compute(
+            current_state_,
+            static_cast<Policy_e>(current_policy_),
+            pos_cur_,
+            pos_start_,
+            pos_des_cur_,
+            pd_param_current_,
+            time_from_start);
+        msg.ctrl_mode = out.ctrl_mode;
+        pos_des_cur_ = out.pos_des;
+        pd_param_current_ = out.pd;
+    } else {
+        switch (current_state_) {
+            case RL_MOVE:
+                is_rl_mode = true;
+                for (int i = 0; i < 12; i++)
+                    pos_des_cur_[i] = pos_cur_[i];
+                break;
+            case JUMP: {
+                msg.ctrl_mode = ENABLE_MODE;
+                auto pos_des_ = action_controller_.compute_action_cmd(
+                    ActionType::JUMP_ADD, pos_start_, time_from_start);
+                for (int i = 0; i < 12; ++i) {
+                    pos_des_cur_[i] = pos_des_[i];
+                }
+                double pd_param[6];
+                action_controller_.get_current_pd(ActionType::JUMP_ADD, pd_param);
+                for (int i = 0; i < 6; ++i) {
+                    pd_param_current_[i] = pd_param[i];
+                }
                 break;
             }
-
-            const bool enable_crawl = target_velocity_.linear.x > kneel_trigger_vel_x_;
-            if (!enable_crawl) {
-                if (kneel_crawl_active_ && !kneel_stop_blending_) {
-                    kneel_stop_blending_ = true;
-                    kneel_stop_blend_start_time_ = t;
-                    for (int i = 0; i < 12; ++i) {
-                        kneel_stop_blend_start_pos_[i] = pos_des_cur_[i];
-                    }
+            case STRIDE: {
+                msg.ctrl_mode = ENABLE_MODE;
+                auto pos_des_ = action_controller_.compute_action_cmd(
+                    ActionType::STRIDE_WALKING, pos_start_, time_from_start);
+                for (int i = 0; i < 12; ++i) {
+                    pos_des_cur_[i] = pos_des_[i];
                 }
-
-                if (kneel_stop_blending_) {
-                    const double blend_t = (t - kneel_stop_blend_start_time_).seconds();
-                    for (int i = 0; i < 12; ++i) {
-                        pos_des_cur_[i] = cosineInterpolate(
-                            kneel_stop_blend_start_pos_[i],
-                            pos_kneel_prepare_[i],
-                            kneel_stop_blend_duration_,
-                            blend_t
-                        );
-                    }
-                    if (blend_t >= kneel_stop_blend_duration_) {
-                        kneel_stop_blending_ = false;
-                    }
-                } else {
-                    for (int i = 0; i < 12; ++i) {
-                        pos_des_cur_[i] = pos_kneel_prepare_[i];
-                    }
+                double pd_param[6];
+                action_controller_.get_current_pd(ActionType::STRIDE_WALKING, pd_param);
+                for (int i = 0; i < 6; ++i) {
+                    pd_param_current_[i] = pd_param[i];
                 }
-                kneel_crawl_active_ = false;
-                kneel_gait_start_time_ = t;
                 break;
             }
-
-            kneel_stop_blending_ = false;
-            if (!kneel_crawl_active_) {
-                kneel_crawl_active_ = true;
-                kneel_gait_start_time_ = t;
-            }
-
-            const double gait_t = (t - kneel_gait_start_time_).seconds();
-            const double phase = std::fmod(gait_t, kneel_gait_period_) / kneel_gait_period_;
-
-            for (int l = 0; l < 4; ++l) {
-                double leg_phase = phase;
-                if (l == 1 || l == 2) {
-                    leg_phase = std::fmod(phase + 0.5, 1.0);
+            case SMALL_JUMP: {
+                msg.ctrl_mode = ENABLE_MODE;
+                auto pos_des_ = action_controller_.compute_action_cmd(
+                    ActionType::SMALL_JUMP, pos_start_, time_from_start);
+                for (int i = 0; i < 12; ++i) {
+                    pos_des_cur_[i] = pos_des_[i];
                 }
-
-                double target_roll = 0.0;
-                const bool is_rear_leg = (l == 2 || l == 3);
-                const double thigh_amp = is_rear_leg
-                    ? kneel_thigh_amp_ * kneel_rear_thigh_amp_scale_
-                    : kneel_thigh_amp_;
-                const double target_thigh = -1.1 + thigh_amp * std::cos(leg_phase * 2.0 * kPi);
-                double target_calf = -0.4 - target_thigh;
-
-                if (leg_phase < 0.5) {
-                    target_roll = 0.6 * std::sin(leg_phase * 2.0 * kPi) - 0.1;
-                    if (is_rear_leg) {
-                        target_calf += kneel_rear_calf_lift_offset_;
-                    }
+                double pd_param[6];
+                action_controller_.get_current_pd(ActionType::SMALL_JUMP, pd_param);
+                for (int i = 0; i < 6; ++i) {
+                    pd_param_current_[i] = pd_param[i];
                 }
-
-                pos_des_cur_[3 * l + 0] = target_roll;
-                pos_des_cur_[3 * l + 1] = target_thigh;
-                pos_des_cur_[3 * l + 2] = target_calf;
+                break;
             }
-            break;
+            case KNEEL_CRAWL: {
+                msg.ctrl_mode = ENABLE_MODE;
+                pd_param_current_ = pd_param_default_;
+                pos_des_cur_ = kneel_controller_.compute(
+                    pos_start_, pos_des_cur_, t_sec, time_from_start,
+                    target_velocity_.linear.x);
+                break;
             }
-        default:
-            break;
-    }
-    if(target_pos != nullptr){
-        update_jointcmd_smoothly(*target_pos, time_from_start, pos_change_duration_);
+            default:
+                break;
+        }
     }
 
     if (!is_rl_mode) {
         for (int l = 0; l < 4; l++) {
-            for(int j=0;j<3;j++)
-            {
-                msg.pos_des[3*l + j] = pos_des_cur_[3*l + j];
+            for (int j = 0; j < 3; j++) {
+                msg.pos_des[3 * l + j] = pos_des_cur_[3 * l + j];
             }
-            msg.kp[3*l + 0] = pd_param_current_[0];
-            msg.kp[3*l + 1] = pd_param_current_[1];
-            msg.kp[3*l + 2] = pd_param_current_[2];
-            msg.kd[3*l + 0] = pd_param_current_[3];
-            msg.kd[3*l + 1] = pd_param_current_[4];
-            msg.kd[3*l + 2] = pd_param_current_[5];
+            msg.kp[3 * l + 0] = pd_param_current_[0];
+            msg.kp[3 * l + 1] = pd_param_current_[1];
+            msg.kp[3 * l + 2] = pd_param_current_[2];
+            msg.kd[3 * l + 0] = pd_param_current_[3];
+            msg.kd[3 * l + 1] = pd_param_current_[4];
+            msg.kd[3 * l + 2] = pd_param_current_[5];
         }
         joint_cmd_pub_->publish(msg);
-    }
-}
-
-void PosControlNode::update_jointcmd_smoothly(const std::vector<double>& target,
-    double time_from_start, double duration) {
-    for (int i = 0; i < 12; i++) {
-        pos_des_cur_[i] = cosineInterpolate(
-            pos_start_[i], target[i], duration, time_from_start);
-    }
-}
-
-void PosControlNode::set_pd_from_array(const double pd[6])
-{
-    for (int i = 0; i < 6; ++i) {
-        pd_param_current_[i] = pd[i];
     }
 }
 
@@ -373,18 +232,16 @@ bool PosControlNode::try_parse_policy(int raw_policy, Policy_e& parsed_policy) c
 }
 
 void PosControlNode::reset_action_transition() {
-    action_start_time_ = this->now();
+    rclcpp::Time now = this->now();
+    action_start_time_ = now;
     for (int i = 0; i < 12; i++) {
         pos_start_[i] = pos_des_cur_[i];
-        pos_start_arr[i] = pos_start_[i];
     }
     // 重置所有动作状态
     action_controller_.reset_action(ActionType::JUMP_ADD);
     action_controller_.reset_action(ActionType::STRIDE_WALKING);
     action_controller_.reset_action(ActionType::SMALL_JUMP);
-    kneel_crawl_active_ = false;
-    kneel_stop_blending_ = false;
-    kneel_gait_start_time_ = this->now();
+    kneel_controller_.reset(now.seconds());
 }
 
 int main(int argc, char **argv) {
